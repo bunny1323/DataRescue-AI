@@ -1,7 +1,7 @@
 # 02 — Existing Solutions and Research
 
 > **DataRescue AI** · Planning document (v1.0) · 17 December 2026
-> **Status:** Research analysis. Claims below were checked against primary sources on 17 Dec 2026 where indicated; see §10 for verification status. Full texts of 2026 papers were not read during planning — re-read before citing specific numbers in a thesis.
+> **Status:** Research analysis. Claims below were checked against primary sources on 17 Dec 2026 where indicated; see §10 for verification status. **Full texts of 2025–2026 papers (including AutoDCWorkflow, TR-Agent and both UniClean references) were not read during planning** — read full texts before citing specific methods/numbers or final thesis claims. AutoDCWorkflow benchmark access, CleanBench data terms, Magellan/DeepMatcher pair licences and Valentine Zenodo terms remain to be verified before use.
 
 ---
 
@@ -139,13 +139,28 @@ For each: **problem solved → how it works → strengths → limitations → wh
 | **Cocoon** (Zhang, Huang, Wu — arXiv:2410.15547, 2024) | Decomposes LLM data cleaning into a multi-component workflow combining semantic understanding and statistical error detection | Workflow decomposition is established; we can cite it and focus on evaluation of conservative approval+validation |
 | **AutoDCWorkflow** (Li, Fang, Ludäscher, Torvik — Findings of EMNLP 2025, pp. 7766–7780; arXiv:2412.06724) | Generates OpenRefine cleaning workflows from a raw table + analysis purpose; benchmark of **96 tables / 142 purposes** across six topics; metrics for purpose-answer, column-value and workflow-operation quality | Direct comparator and reusable **benchmark**. Its task-utility metric ("purpose answer correctness") inspires our task-level validation metric |
 | **TR-Agent** (Fan, Liu et al. — DOI 10.3233/FAIA251753, 2026) | Task-driven, LLM-based interpretable cleaning for multi-source heterogeneous tables: knowledge extraction, error detection, error repair, structured cleaning report; reports improvements over baselines on Titanic/Breast Cancer datasets in its abstract | **Closest recent research competitor** for task-driven multi-table cleaning + reporting. We must differentiate on cross-file schema/entity alignment + risk-gated approval + validation/regression guards, and state this honestly in the synopsis |
-| **UniClean** (Ding et al. — PVLDB 18(11):4117–4130, 2025) | Scalable cleaning of mixed errors with unified cleaners and optimised workflow | Scalability + mixed-error orchestration is studied; our scope is small/medium files, not scale claims |
+| **UniClean** (Ding et al. — PVLDB 18(11):4117–4130, 2025) | Scalable cleaning of mixed errors with unified cleaners and optimised workflow | Scalability + mixed-error orchestration is studied; our scope is small/medium files, not scale claims. **Do not conflate with any separate ICDE 2025 paper also titled "UniClean"; verify each reference's authors, venue and contribution from full text before citing** |
 | **TabClean** (Wang et al. — arXiv:2606.25388, June 2026) | Compiles LLM reasoning into reusable guarded cleaning programs validated on a small annotated dev set and reused on schema-compatible batches; reduces recurring LLM cost | Validates our direction: **plans as reusable typed artifacts**, not repeated cell-level inference. Our "recipe" concept must cite TabClean as prior art |
 | **Agentic Data Cleaning Without a Clean Reference** (Fadlallah — arXiv:2608.14765, Aug 2026) | Experimental study of reference-free agentic cleaning: profiling, evidence retrieval, conservative repair, reversible scripts, provenance trade-offs | Evidence grounding + rollback alone is **not** a novel claim; we cite this study as motivation for our safety policy and trade-off experiments |
 | **Cleaning or Recalling?** (Yang et al. — arXiv:2611.08106, Nov 2026) | Studies how LLMs rely on memorised entity knowledge vs table evidence in cleaning; proposes the CoRE evaluation protocol | Supports requirement that repairs be grounded in *provided table/reference evidence*, not model memory; include entity-knowledge tests in evaluation |
 | **CleanBench** (Chen, He, Kariv, Ariav, Helman, Chaudhuri — arXiv:2612.17791, Dec 2026) | Benchmark of naturally occurring errors: **1,000 real-world tables, 1,409 labelled erroneous cells out of 364,804 cells**, built with LLM-proposed candidates + human verification; evaluates 20+ methods | Primary source for evaluation beyond synthetic corruption; released very recently (repo `kckevinchen/cleanbenchfull`, MIT per GitHub API) — verify data access & licence before use |
 | **DataVinci** (Le, Negreanu, Verbruggen — Microsoft Research, arXiv:2308.10922, 2023) | Unsupervised pattern-based syntactic/semantic string error detection and repair, plus execution-guided repair | Useful baseline concept for string-pattern errors |
 | **IterClean** (Tang et al. — ACM, 2024, DOI 10.1145/3674399.3674436) | Iterative LLM cleaning loop with detection-verification-repair rounds; compared on Hospital/Flights/Beers/Billionaire | Shows iteration improves recall but precision stays a challenge — reinforces our conservative, evidence-graded approach |
+
+### 4.1 Explicit comparison with AutoDCWorkflow, TR-Agent and UniClean
+
+*Scope of comparison:* the table below compares only what is stated in verified titles/venues/abstracts and the AutoDCWorkflow benchmark metadata; full texts have not yet been read, so method details and reported numbers must be re-checked before any thesis claim.
+
+| Dimension | AutoDCWorkflow (Findings of EMNLP 2025) | TR-Agent (2026, FAIA/DOI 10.3233/FAIA251753) | UniClean (Ding et al., PVLDB 2025) | DataRescue AI (planned) |
+|---|---|---|---|---|
+| Input / scope | Raw table + analysis purpose; generates OpenRefine cleaning workflows | Multi-source heterogeneous tables; task-driven LLM cleaning with knowledge extraction, error detection, repair and structured report | Scalable mixed-error cleaning with unified cleaners and optimised workflow | Multi-file CSV/TSV/XLSX for business/analyst cleaning; Phase 1 profiles, detects 8 core types, suggests basic links and cleans each dataset individually; Phase 2 integrates cross-file ops |
+| Role of LLM | Workflow-generation method | Core LLM-based cleaning and reporting | Not an LLM-agent proposal as far as verified metadata indicates (confirm from full text) | Deterministic core; LLM optional in Phase 3 for bounded tasks (objective parsing, suggestions, narrative) over value-free context cards; product works with LLM off |
+| Output / validation | Cleaning workflow + benchmark metrics for purpose-answer, column-value and workflow-operation quality | Cleaned tables + structured report; abstract reports gains on Titanic/Breast Cancer | Optimised cleaning workflow for mixed errors | Typed plan → human approval → candidate version → independent runtime validation before activation → active export/report/audit; offline false-repair/task-answer evaluation separate |
+| Human control / safety | Workflow generation is evaluated on benchmark tasks; no evidence-graded review-all per-operation approval or pre-activation regression-guard gate identified in verified metadata | Reports task-driven cleaning and reporting; no evidence-graded review-all approval gate or typed closed-registry enforcement identified in verified metadata | Scalability-oriented; no approval/validation-first product workflow identified in verified metadata | Closed typed registry, no arbitrary code/SQL; review-all approval in Phase 1; runtime operation-scope/regression guards; exports only from validated `active` versions; originals immutable; raw cell values never sent to an LLM |
+| What we borrow / use | Task/purpose-level utility framing; **evaluation baseline candidate B6** on its released benchmark if access/licence permit (not an MVP requirement) | Prompt to define task-driven multi-table positioning; task-level report framing; cite as closest recent research on task-driven LLM cleaning | Mixed-error cleaning perspective; cite for scalability context only (out of our scope) | — |
+| What we do **not** claim | Not claiming first benchmark for task/purpose cleaning; not reproducing AutoDCWorkflow without its code/data | Not claiming first task-driven cleaning or first multi-table LLM cleaning system | Not claiming state-of-the-art scalability or mixed-error optimisation | Differentiation is the integrated multi-file workflow combining approval enforcement, independent validation/export gating, frozen immutable versions and measured false-repair/task-answer outcomes |
+
+*UniClean clarification:* the PVLDB 2025 reference (Ding et al., PVLDB 18(11):4117–4130) and any separate ICDE 2025 paper bearing the title "UniClean" are **different candidate references** and must not be merged or cited interchangeably. Verify both from full texts, including author lists and venues, before citing either.
 
 **What this body of work establishes (so we do not overclaim):**
 
@@ -160,7 +175,7 @@ For each: **problem solved → how it works → strengths → limitations → wh
 
 - End-to-end **multi-file** preparation (schema alignment + entity linkage + cleaning) evaluated jointly on **task-level analytical correctness** and **false-repair rate**.
 - **Validation-first** execution: independent regression guards that detect when an approved plan degrades the data, and blocking exports accordingly.
-- **Risk-graded approval** research: how approval thresholds affect false repairs, task correctness and analyst effort (measurement of human-in-the-loop behaviour, not just accuracy).
+- **Approval-policy research** (Phase 2/3 only): how review-all human approval with visible evidence/risk labels affects false repairs, task correctness and analyst effort, and whether any selective policy can be justified only after labelled calibration (measurement of human-in-the-loop behaviour, not just accuracy; no auto-approval in the MVP).
 - **Calibration** of matching scores into evidence labels for schema/entity candidates.
 - Reusable **recipes** with schema-compatibility guards and re-run safety (related to TabClean).
 
@@ -180,7 +195,7 @@ For each: **problem solved → how it works → strengths → limitations → wh
 - **Benchmark.** **Valentine** (Koutras et al., ICDE 2021; open library + benchmark datasets on Zenodo) — evaluates matchers on joinability and unionability scenarios with fabricated dataset pairs; shows heuristic baselines degrade on semantically complex cases.
 - **Modern signals.** Embeddings of column names/values, value-overlap, distribution similarity, LLM semantic candidates.
 - **What remains hard.** Homonyms (two unrelated `date` columns), disjoint value sets, opaque codes (`CUST_NO_01`), domain-specific synonyms and unit differences.
-- **Our stance.** Explainable multi-signal scorer (name normalisation + token overlap + type compatibility + value overlap + pattern similarity + distribution distance), optional embeddings/LLM only in Phase 3; human confirms mappings; evaluate against Valentine subsets and our multi-file bundle.
+- **Our stance.** Phase 1 uses a basic explainable candidate matcher (name normalisation, type compatibility, value-overlap/containment) with human confirmation; Phase 2 adds the full weighted multi-signal scorer (token/name similarity, type compatibility, value overlap, pattern similarity, distribution distance); optional embeddings/LLM signals only in Phase 3; evaluate against Valentine subsets (licence terms to verify) and our multi-file bundle.
 
 ## 7. Agent frameworks, RAG and MCP
 
@@ -217,17 +232,21 @@ For each: **problem solved → how it works → strengths → limitations → wh
 
 ## 10. Verification status and references
 
-**Verified this session (title/venue/abstract or repo metadata):** CleanAgent; RetClean; Cocoon; AutoDCWorkflow; TR-Agent; UniClean; TabClean; Cleaning or Recalling; CleanBench; Fadlallah study; Valentine; DuckDB Excel extension docs (`.xlsx` supported, `.xls` not); Raha benchmark dataset table; MCP spec revision via secondary sources; GitHub licence/activity snapshot above.
+**Verified this session (title/venue/abstract or repo metadata):** CleanAgent; RetClean; Cocoon; AutoDCWorkflow; TR-Agent; UniClean (PVLDB 2025; separate ICDE 2025 paper noted but not resolved); TabClean; Cleaning or Recalling; CleanBench; Fadlallah study; Valentine; DuckDB Excel extension docs (`.xlsx` supported, `.xls` not); Raha benchmark dataset table; MCP spec revision 2026-07-28 via secondary sources only (confirm against `spec.modelcontextprotocol.io` before implementation); GitHub licence/activity snapshot above.
 
 **Known from established literature (not re-fetched this session; cite from original papers before submission):** Chu et al. 2016 (DOI 10.1145/2882903.2912574); Abedjan et al. 2016 (DOI 10.14778/2994509.2994518); ActiveClean (DOI 10.1145/2882903.2899409); HoloClean (DOI 10.14778/3137628.3137631); BoostClean (arXiv:1711.01299); Raha (DOI 10.1145/3299869.3324956); Baran (DOI 10.14778/3407790.3407801); LLMClean (arXiv:2404.18681); Fellegi & Sunter 1969 (JASA); Elmagarmid et al. 2007 (TKDE); Rahm & Bernstein 2001; Magellan (Das et al., PVLDB 2017); DeepMatcher (Mudgal et al., SIGMOD 2018); Lewis et al. 2020 (RAG).
 
-**Items requiring verification:** exact CleanBench licence terms for data (repo licence seen; data terms need checking); AutoDCWorkflow benchmark licence; Magellan dataset licences (often research-only); MCP spec details before implementation; current capabilities/status of commercial products named in §8.
+**Items requiring verification before use or thesis citation:**
+1. **Full texts** of AutoDCWorkflow, TR-Agent, both candidate UniClean papers (PVLDB 2025 and separate ICDE 2025), CleanAgent, CleanBench, TabClean, Cocoon and other 2025–2026 papers — read before citing specific methods, datasets or numbers.
+2. **Data/licence/access:** CleanBench data terms and download instructions (repo is MIT, data terms need checking); AutoDCWorkflow benchmark code/data access and licence; Magellan/DeepMatcher pair-set licences (often research-only); Valentine Zenodo terms; Raha dataset licence details inside the repo. Record in `evaluation/datasets/LICENSES.md`.
+3. **MCP specification:** revision, transports/OAuth details and compatibility against `spec.modelcontextprotocol.io` before Phase 4.
+4. **Commercial product capabilities/status** named in §8 before any comparison table (dated citations required).
 
 ## 11. Differentiation strategy (final)
 
 1. **Focus:** task-driven integration of *several related files* (not single-table cell repair).
 2. **Conservative repair as a measurable property:** false-repair rate and integrity pass rate are first-class metrics, reported alongside detection F1.
-3. **Risk-graded human approval** connected to evidence labels, with dry-run previews and export gating.
+3. **Evidence-graded review-all human approval** connected to visible confidence and risk labels, with dry-run previews, explicit operation selection and export gating (any selective policy only after labelled calibration).
 4. **Validation-first:** independent validation with regression guards and task-level aggregate checks (does the requested answer still hold?).
 5. **Typed, reusable plans (recipes)** that execute deterministically without an LLM at run time.
 6. **Works without an LLM:** LLM is an optional planner/explainer, never the engine.

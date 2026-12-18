@@ -15,7 +15,7 @@ The primary users are analysts, researchers and students, **not** data engineers
 3. **Never surprise the user.** Original files are immutable; the UI repeatedly and calmly states "Changes apply to a copy — originals are never modified."
 4. **Review is the centre of the product.** The approval centre is the most carefully designed screen, not an afterthought.
 5. **Progressive disclosure.** Beginner sees issue → recommendation → preview → approve. Advanced user opens evidence JSON, parameters, detectors, scores.
-6. **Honest confidence.** Labels (`Rule-confirmed`, `Strong evidence`, `Needs review`, `Weak evidence`) are text + icon, never colour-only; raw scores are labelled "internal score (not a probability)".
+6. **Honest confidence.** Five ordinal labels (`Rule-confirmed`, `Strong evidence`, `Candidate`, `Speculative`, `Unknown`) are text + icon, never colour-only; raw scores are labelled "internal score (not a probability)".
 7. **Works with zero AI.** No screen depends on an LLM; optional "AI-assisted" badges appear when enabled.
 
 ### 1.1 Information architecture
@@ -42,7 +42,24 @@ flowchart TB
     TOP["/settings Account and privacy"] --> DASH
 ```
 
-**Run workspace tabs:** `Overview` (status, stage timeline, next action) · `Issues` · `Recommendations` · `Relationships` (Phase 2) · `Plan` · `Results` · `Validation` · `Reports` · `History`. Top bar always shows run status pill, current stage, and primary next-action button (e.g., "Review 9 recommendations", "Execute 4 approved operations").
+**Run workspace tabs:** `Overview` (status, stage timeline, next action) · `Issues` · `Recommendations` · `Relationships` (Phase 1: basic candidate list with confirm/reject/edit; Phase 2: full weighted mapper) · `Plan` · `Results` · `Validation` · `Reports` · `History`. Top bar always shows run status pill, current stage, and primary next-action button (e.g., "Review 9 recommendations", "Review approved operations").
+
+### 1.1.1 MVP build subset (Phase 1) vs full 15-page design
+
+The full 15-page information architecture above remains the product design reference. Because the 12-week MVP effort is capped, Phase 1 **builds a focused subset of ~8 route groups**, with deferred screens marked below:
+
+| # | MVP-built route group | Routes/pages in this group | Includes |
+|---|---|---|---|
+| 1 | Auth | `/login`, `/register` | Sign in/up, refresh, logout |
+| 2 | Landing (minimal) | `/` | Static/product safety summary (optional if time-constrained) |
+| 3 | Dashboard & projects | `/dashboard` | Project list, create/open/archive |
+| 4 | Project workspace, upload & rules | `/projects/[projectId]`, `/upload`, `/rules` (tab) | Pipeline overview, upload/validation/sheet import progress, basic rules editor |
+| 5 | Dataset overview & profile | `/datasets/[datasetId]`, `/profile` | Schema/preview, quality snapshot, profile panels |
+| 6 | Run workspace — issues, recommendations, relationships | `/runs/[runId]` (Overview/Issues/Recommendations/Relationships tabs) | Filterable issues with evidence, recommendation cards, basic relationship candidate decisions |
+| 7 | Run workspace — plan, results, validation, reports, history | `/runs/[runId]/plan`, `/results`, `/validation`, `/reports`, `/history` (tabs or sub-routes) | Review-all approval centre with dry-run preview, explicit selected execution, candidate validation/activation, diff, exports, timeline |
+| 8 | Settings & account | `/settings`, `/projects/[projectId]/settings` | Account, retention/LLM status (no auto-approval setting), project management |
+
+Deferred/merged (designed here, not built in Phase 1): full Relationship mapper side-by-side breakdown UI (Phase 2; Phase 1 only basic candidate decisions), entity review, recipes, knowledge base, connectors, dedicated overview/profile polish beyond core panels, marketing-rich landing variants, and any Phase 3 AI-assistance screens. The roadmap effort accounts for only the MVP subset.
 
 ### 1.2 Global UX patterns and design system
 
@@ -52,7 +69,7 @@ flowchart TB
 | Visual language | Neutral slate/white surfaces; single primary colour (indigo/blue); semantic colours: green = pass/approved, amber = warning/needs review, red = fail/blocking/critical, violet = AI-assisted (optional). Tailwind tokens + a small `components/ui` set (button, badge, card, dialog, tabs, tooltip, drawer, table, toast, stepper, progress, alert, code/JSON viewer) |
 | Typography | System/Inter; monospaced for identifiers, counts in evidence, JSON |
 | Status pills | Text + icon + colour: `Queued`, `Running 35%`, `Awaiting review`, `Approved`, `Executing`, `Validated`, `Completed — with warnings`, `Needs attention`, `Failed`, `Cancelled` |
-| Confidence badge | `Rule-confirmed` (shield-check, green) · `Strong evidence` (green-blue) · `Needs review` (amber) · `Weak evidence` (grey) · tooltip explains the definition |
+| Confidence badge | `Rule-confirmed` (shield-check, green) · `Strong evidence` (green-blue) · `Candidate` (amber) · `Speculative` (grey) · `Unknown` (muted) · tooltip explains each definition; raw scores are not shown as probabilities |
 | Risk badge | `Low risk` · `Medium risk` · `High risk` · `Critical` with icon + text; medium+ always requires approval |
 | Plain-language card template | **What we found** (title + sentence) → **Why it matters** → **What we suggest** → **Impact** (`38 cells in 1 column`) → **Confidence / Risk** → actions |
 | Primary actions | One primary button per view; destructive actions require typed/modal confirmation and explain consequences |
@@ -62,7 +79,7 @@ flowchart TB
 | Tables | Sticky headers, column sort, quick filters, row selection, virtualisation for large lists, CSV export in dev tools (not product) |
 | Accessibility | WCAG 2.1 AA intent: keyboard navigable, focus rings, semantic landmarks, `aria-live` for job status, contrast ≥ 4.5:1, no colour-only meaning |
 | Destructive/irreversible affordances | Rollback is always available and clearly described as "Switch back to version N — no data is deleted" |
-| Privacy indicator | A lock/consent badge shows "AI assistant: Off" or "AI assistant: On — masked samples only" and links to project settings |
+| Privacy indicator | A lock/consent badge shows "AI assistant: Off" or (Phase 3) "AI assistant: On — value-free context only; no cell values sent to any LLM" and links to project settings |
 
 **Frontend architecture (proposed):**
 
@@ -123,8 +140,8 @@ flowchart TB
 | Aspect | Detail |
 |---|---|
 | Purpose | Upload CSV/TSV/XLSX files, see validation, pick sheets and import as datasets |
-| Main components | Dropzone (multi-file, drag-and-drop, browse); upload queue with per-file progress; validation results list (validated / rejected with reason); file cards with detected format, size, encoding, delimiter, sheet list; sheet selector (checkboxes, preview, header-row selector, encoding/delimiter override for CSV with re-preview); "Import selected sheets" primary button; limits note ("Up to 50 MB per file, 250,000 rows per sheet") |
-| Interactions | Drop/browse → `POST /files` → validation cards appear; click a sheet to preview first 50 rows → `GET /files/{id}/preview`; toggle sheets and options → `POST /files/{id}/import` → redirect to project Datasets or start profiling; remove rejected files |
+| Main components | Dropzone (multi-file, drag-and-drop, browse); upload queue with per-file progress; validation results list (validated / rejected with reason); file cards with detected format, size, encoding/BOM, delimiter, sheet list, Excel format/warning summary; sheet selector (checkboxes, preview, header-row selector, encoding/delimiter override for CSV with re-preview); "Import selected sheets" primary button; limits note ("Configurable defaults pending benchmark: up to 50 MB per file, 250,000 rows per sheet, 50 columns, 120 s parse timeout") |
+| Interactions | Drop/browse → `POST /files` → validation cards appear; click a sheet to preview first 50 rows → `GET /files/{id}/preview`; toggle sheets and options → `POST /files/{id}/import` returns `202 {job_id}` (async isolated parse) → show job progress → poll `GET /jobs/{job_id}` → datasets appear / redirect to project Datasets; remove rejected files |
 | Data displayed | Upload results (`SourceFile`), sheets, preview table, error reasons in plain language ("This looks like a macro-enabled workbook (.xlsm); for safety, re-save as .xlsx") |
 | UX considerations | Never rely on extension alone — server validation messages are specific and actionable; large-file upload progress; multiple files in one go; duplicate file warning ("This file was already uploaded; import again only if intended"); sheet preview handles wide tables with horizontal scroll + fixed first column |
 
@@ -133,10 +150,10 @@ flowchart TB
 | Aspect | Detail |
 |---|---|
 | Purpose | Understand a dataset's structure and current state; explore data and versions |
-| Main components | Header (dataset name, source file/sheet or derivation origin, current version selector v1, v2…, row × column counts, origin badge "Original import" / "Cleaned copy"); action buttons ("Profile", "View issues of latest run", "Download current version"); schema table (column name, inferred logical type, semantic hint, null %, distinct %, example values) with inline badges (candidate key, identifier-like, PII-hint later); virtualised data preview grid (50–100 rows per page) with column-type icons; tabs: Preview · Profile · Versions; version timeline panel |
+| Main components | Header (dataset name, source file/sheet or derivation origin, current version selector v1, v2…, row × column counts, origin badge "Original import" / "Cleaned copy"); action buttons ("Profile", "View issues of latest run", "Download current version" only when active); schema table (column name, inferred logical type, semantic hint, null %, distinct %, UI-only example values) with inline badges (candidate key, identifier-like, PII-hint later); virtualised data preview grid (50–100 rows per page) with column-type icons; tabs: Preview · Profile · Versions; version timeline panel showing `pending_validation`/`active`/`superseded`/`rejected_validation`/`failed` |
 | Interactions | Switch version (URL `?version=`); sort schema columns; click column → side drawer with stats + value samples; click "Profile" or view inline summary; start a profile job; copy column name |
 | Data displayed | `GET /datasets/{id}`, `GET /datasets/{id}/versions`, `.../versions/{vid}/preview`, `.../columns`, `GET /profile` |
-| UX considerations | Show raw vs typed values honestly (all v1 columns are strings until cleaned); make "this is a copy, not your upload" explicit for derived versions; version selector labels: `v1 · Original import`, `v2 · After duplicate removal (run #12)` |
+| UX considerations | Show raw vs typed values honestly (all v1 columns are strings until cleaned); make "this is a copy, not your upload" explicit for derived versions; version selector labels: `v1 · Original import`, `v2 · After duplicate removal (run #12)`; only active versions can be downloaded or chosen as run inputs; pending/rejected candidates are inspectable but clearly labelled non-exportable |
 
 ### 2.7 Data profiling dashboard — `/datasets/[datasetId]/profile`
 
@@ -166,17 +183,17 @@ flowchart TB
 | Main components | Grouped recommendation cards by issue/type with: "What we found / What we suggest / Impact / Confidence / Risk"; parameter summary in human terms ("Dates → YYYY-MM-DD using two detected formats"); applicable rule citations (if any); buttons **Add to plan**, **Reject**, **Defer**, **View evidence**; sticky plan tray footer ("5 added · 2 approved · 1 rejected · Review plan →"); empty state when no deterministic suggestions ("No supported repair templates for this issue — you can flag it or add a manual operation"); optional "AI-assisted" badge with model name when LLM enabled |
 | Interactions | Add/reject/defer; bulk add all low-risk; open evidence drawer; "Add manual operation" dialog (choose registry op, target column, parameters with validation) → creates plan op; clicking an issue link opens its detail |
 | Data displayed | `GET /runs/{id}/recommendations`, `PATCH /recommendations/{id}`, `POST /runs/{id}/plan/operations` |
-| UX considerations | Never phrase recommendations as "will fix"; use "We suggest"; explain why a risky suggestion needs review (risk badge + sentence); unsupported actions are absent, not hidden; if the objective had ambiguities, show a clarification card ("Which date format is intended for 03/04/2026? We preserved ambiguous values") |
+| UX considerations | Never phrase recommendations as "will fix"; use "We suggest"; explain why a risky suggestion needs review (risk badge + sentence); unsupported actions are absent, not hidden; if the objective had ambiguities/unsupported items (structured form or template), show a clarification card ("Which date format is intended for 03/04/2026? We preserved ambiguous values") and list unsupported requested outputs |
 
 ### 2.10 Transformation review interface — `/runs/[runId]/plan`
 
 | Aspect | Detail |
 |---|---|
 | Purpose | The approval centre: inspect, order, edit, preview and decide on each operation; execute only approved operations |
-| Main components | Plan header (plan version, status pill, summary sentence, operation counts by state); ordered operation list (drag handle or up/down buttons for ordering); each **operation card** shows: sequence number, plain title, target dataset/column, parameters (human-readable), rationale, evidence refs (links), confidence + risk badges, expected impact, **Dry-run preview** section (rows/cells affected, sample before → after table, preconditions ✓/⚠/✕, warnings), state pill (`Pending review`, `Approved by you 10:42`, `Rejected`, `Deferred`, `Auto-approved by policy`), action buttons **Approve**, **Reject**, **Defer**, **Edit**, **Preview impact**; inline editor drawer (typed parameter form generated from operation schema + raw JSON view for advanced users); validation acceptance summary ("After execution we will check: parse rate ≥ 99%, unparseable values preserved"); bottom action bar: approval progress ("4 of 6 approved"), **Execute approved operations** primary button (disabled with explanation if none approved or plan locked), confirmation dialog listing exactly what will happen ("Creates version v2 of 2 datasets. Originals stay untouched. You can roll back.") |
-| Interactions | Preview (calls dry-run endpoint, no writes); edit parameters (resets state to pending); approve/reject/defer with optional comment; bulk approve selected; reorder; execute → job progress → navigate to Validation/Results; when validation fails → banner with "Return to plan to revise" |
-| Data displayed | `GET /runs/{id}/plan`, `POST /plan-operations/{id}/preview`, `/decision`, `PATCH/DELETE /plan-operations/{id}`, `POST /plans/{id}/bulk-decisions`, `POST /runs/{id}/execute`, `GET /runs/{id}` |
-| UX considerations | This screen must make the consequence of each button unmistakable; "Approve" is a review decision, not immediate execution — execution is a separate explicit action; rejected/deferred cards stay visible (greyed, collapsible) for audit clarity; keyboard shortcuts with confirmation; server errors (e.g., 409) shown with remediation; unsaved edit guard; `aria-live` announcement on decision changes |
+| Main components | Plan header (plan version, status pill, summary sentence, operation counts by state); **review-all banner** ("Every operation requires your approval; nothing auto-approves"); ordered operation list (drag handle or up/down buttons for ordering); each **operation card** shows: sequence number, plain title, target dataset/column, parameters (human-readable), rationale, evidence refs (links), confidence + risk badges, expected impact, **Dry-run preview** section (rows/cells affected, sample before → after table, preconditions ✓/⚠/✕, warnings), state pill (`Pending review`, `Approved by you 10:42`, `Rejected`, `Deferred`), action buttons **Approve**, **Reject**, **Defer**, **Edit**, **Preview impact**; inline editor drawer (typed parameter form generated from operation schema + raw JSON view for advanced users); validation acceptance summary ("After execution we will check: parse rate ≥ 99%, unparseable values preserved"); bottom action bar: approval progress ("4 of 6 approved"), **Execute selected approved operations** primary button (disabled with explanation unless ≥1 approved and no operations pending; sends explicit `operation_ids`), confirmation dialog listing exactly what will happen ("Creates candidate version(s) of the selected datasets; validation must pass before activation; originals stay untouched; you can roll back."); optional basic relationship candidates panel with Confirm/Reject/Edit decisions (relationship decisions are separate from operation approvals) |
+| Interactions | Preview (calls dry-run endpoint, no writes); edit parameters (resets state to pending); approve/reject/defer with optional comment; bulk approve selected; reorder; execute selected → job progress → navigate to Validation/Results; when validation fails → banner "Candidate rejected; prior active version unchanged. Return to plan to revise" |
+| Data displayed | `GET /runs/{id}/plan`, `POST /plan-operations/{id}/preview`, `/decision`, `PATCH/DELETE /plan-operations/{id}`, `POST /plans/{id}/bulk-decisions`, `POST /runs/{id}/execute` with `{plan_id, operation_ids}`, `GET /runs/{id}`, `GET/POST /relationships/...` |
+| UX considerations | This screen must make the consequence of each button unmistakable; "Approve" is a review decision, not immediate execution — execution is a separate explicit action; rejected/deferred cards stay visible (greyed, collapsible) for audit clarity and are excluded from execution; no auto-approval control or auto-approved state exists; keyboard shortcuts with confirmation; server errors (e.g., 409) shown with remediation; unsaved edit guard; `aria-live` announcement on decision changes |
 
 ### 2.11 Before-and-after comparison — `/runs/[runId]/results`
 
@@ -193,7 +210,7 @@ flowchart TB
 | Aspect | Detail |
 |---|---|
 | Purpose | Prove (or disprove) the output is valid; explain blocking failures |
-| Main components | Overall status banner (`Passed`, `Passed with warnings`, `Blocked — export disabled`) with plain-language summary; check groups as sections: Schema, Integrity, Operation postconditions, Regression guards, Task checks, Provenance; each check row: status icon, name, plain message, expected vs observed values, blocking badge, affected dataset/column; "What to do next" panel for failures with actions ("Go back to plan", "View changes", "Read validation criteria"); task-check card showing "Requested analysis: Monthly net revenue" — before/after values, whether they match expectations within tolerance, and any discrepancy explanation |
+| Main components | Overall status banner (`Passed — candidate activated`, `Passed with warnings`, `Blocked — candidate rejected, prior active version unchanged, export disabled`) with plain-language summary; check groups as sections: Schema, Integrity, Operation postconditions, Operation-scope/regression guards, Distribution guards, Deterministic task checks, Provenance; each check row: status icon, name, plain message, expected vs observed values, blocking badge, affected dataset/column; "What to do next" panel for failures with actions ("Go back to plan", "View changes", "Read validation criteria"); task-check card showing "Requested analysis: Monthly net revenue" — before/after values, whether they match the deterministic task expectation within tolerance, and any discrepancy explanation; footnote that offline false-repair rate/repair precision/recall are evaluation metrics, not runtime validation results |
 | Interactions | Expand check details; filter by status/group; navigate to related issue/operation/change; retry report generation; download validation JSON always available (cleaned files only if not blocked) |
 | Data displayed | `GET /runs/{id}/validation?include_checks=true`, `GET /validation-reports/{id}` |
 | UX considerations | Blocking failure language must be direct: "Export is disabled because total revenue changed by 7.0% (allowed: 2.0%). This is usually caused by removing rows that were not true duplicates." Never allow a "proceed anyway" button in MVP; link to remediation |
@@ -213,7 +230,7 @@ flowchart TB
 | Aspect | Detail |
 |---|---|
 | Purpose | Generate, preview and download the deliverables |
-| Main components | "Generate report & exports" button with format checkboxes (HTML report, JSON report, cleaned CSV/XLSX, recipe JSON/Python); artifact cards grouped by kind with filename, size, created time, checksum (short, copyable), "Preview" (HTML/JSON in drawer) and "Download"; disabled state for cleaned files if validation blocked with reason; report preview panel (embedded HTML report iframe or rendered summary); bundle download ("Audit bundle .zip") |
+| Main components | "Generate report & exports" button with format checkboxes (HTML report, JSON report, cleaned CSV/XLSX, recipe JSON/Python — cleaned files only enabled for `active` validated versions); artifact cards grouped by kind with filename, size, created time, checksum (short, copyable), "Preview" (HTML/JSON in drawer) and "Download"; disabled state for cleaned files while candidate is `pending_validation` or `rejected_validation`/`failed` with reason; report preview panel (embedded HTML report iframe or rendered summary); bundle download ("Audit bundle .zip") |
 | Interactions | Generate (`POST /runs/{id}/reports` 202 → poll job → list refreshes); download (`GET /artifacts/{id}/download`); preview; copy checksum; retry generation |
 | Data displayed | `GET /runs/{id}/artifacts`, `GET /projects/{id}/artifacts`, `POST /runs/{id}/reports`, `GET /artifacts/{id}/download` |
 | UX considerations | Clearly show which artifact corresponds to which dataset version; "Report includes: summary, before/after metrics, issues, decisions, change log, validation results, provenance"; recipe download includes warning "Review before running on new data — schema signature must match" |
@@ -223,10 +240,10 @@ flowchart TB
 | Aspect | Detail |
 |---|---|
 | Purpose | Account details; privacy/LLM controls; processing defaults; project policy; structured rules/data dictionary management |
-| Main components | **Account:** display name, email, change password, logout everywhere. **Privacy / AI assistant:** toggle "Enable AI assistance for this project" (disabled by default), provider selector (Local / Hosted), consent text explaining exactly what is sent (redacted samples + schema summaries) with link to [10 §7], model name display, "Test connection" button, status badge. **Processing defaults:** auto-approve low-risk operations toggle (default off) with explanation of which ops qualify; retention; display prefs. **Project settings:** name/description/domain, archive/restore, purge (danger zone with typed confirmation). **Rules / data dictionary:** table of rules (name, type, applies to, source, active) + create/edit drawer with type-specific forms (value dictionary editor with aliases, range constraints, column definitions, policies); rules cited in recommendations |
-| Interactions | Save settings (`PATCH`), toggle LLM (blocked with clear message if no provider configured), test LLM connection, CRUD rules, purge project |
+| Main components | **Account:** display name, email, change password, logout everywhere. **Privacy / AI assistant (Phase 3; disabled by default):** toggle "Enable AI assistance for this project", provider selector (Local / Hosted), consent text explaining exactly what is sent — only the value-free context card (schema/aliases, inferred types, aggregate stats, null percentages, parse/format pattern summaries, issue counts, relationship evidence, approved structured rules) plus user-authored objective/rule text (shown in payload inspector and flagged possible PII); **no raw cell values, sample rows or free-text cell content are sent to any LLM (external or local)**, and there is no raw-value opt-in; model name display, "Test connection" button, status badge. **Processing defaults:** retention; display prefs; **review policy is fixed review-all in Phase 1 (no auto-approval setting or toggle)**. **Project settings:** name/description/domain, archive/restore, purge (danger zone with typed confirmation). **Rules / data dictionary:** table of rules (name, type, applies to, source, active) + create/edit drawer with type-specific forms (value dictionary editor with aliases, range constraints, column definitions, policies); rules cited in recommendations |
+| Interactions | Save settings (`PATCH`), toggle LLM (Phase 3; blocked with clear message if no provider configured), test LLM connection, CRUD rules, purge project |
 | Data displayed | `GET/PATCH /users/me`, `GET/PATCH /projects/{id}`, `GET/POST/PATCH/DELETE /rules...`, `GET /meta` |
-| UX considerations | Consent is explicit and can be withdrawn; the UI states the default honestly ("AI assistant is off — all analysis runs deterministically"); auto-approval toggle lists exactly which operations could be auto-approved and never includes deletion/merge/imputation; rule editor validation explains accepted shapes with examples |
+| UX considerations | Consent is explicit and can be withdrawn; the UI states the default honestly ("AI assistant is off — all analysis runs deterministically"); the consent panel explicitly says no raw values/sample rows are sent and applies equally to local and hosted providers; no auto-approval control exists in Phase 1; rule editor validation explains accepted shapes with examples |
 
 ---
 
@@ -234,7 +251,7 @@ flowchart TB
 
 | Screen | Route | Key elements |
 |---|---|---|
-| Relationship mapper | `/runs/[runId]/relationships` | Side-by-side column lists per dataset pair; candidate mapping cards with score breakdown bars (name, type, value overlap, pattern, distribution) and confidence label; approve/reject/edit; approved mappings become join/align inputs for plans; "Why this candidate" explainer |
+| Relationship mapper (full) | `/runs/[runId]/relationships` | **Phase 2:** side-by-side column lists per dataset pair; candidate mapping cards with score breakdown bars (name, type, value overlap, pattern, distribution) and one of the five ordinal confidence labels; approve (= confirmed)/reject/edit relationship decisions; approved mappings become join/align inputs for plans. Phase 1 provides only a basic candidate list with name/type/overlap evidence and confirm/reject/edit decisions |
 | Entity review | `/runs/[runId]/entities` | Cluster cards showing member rows side-by-side with differing attributes highlighted; approve cluster / reject / choose canonical record; never automatic |
 | Recipes | `/projects/[id]/recipes` | List of approved recipes with schema signature; apply to a new run with column bindings; compatibility check results |
 | Knowledge base | `/projects/[id]/knowledge` | Document upload, chunk/status list, retrieval test console showing snippet + citation |
@@ -248,17 +265,17 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-    A["Upload and import sheets"] --> B["Create run with objective"]
+    A["Upload files, validate and import sheets asynchronously"] --> B["Create run with structured objective (form or predefined template)"]
     B --> C["Watch stage progress"]
     C --> D["Read issues"]
     D --> E["Review recommendations"]
     E --> F["Add chosen ops to plan"]
     F --> G["Preview impact per operation"]
-    G --> H["Approve or reject each operation"]
-    H --> I["Execute approved operations"]
-    I --> J["Read validation results"]
-    J -->|"passed"| K["Compare before and after"]
-    J -->|"blocked"| L["Return to plan and revise"]
+    G --> H["Approve or reject/defer each operation (review-all; no auto-approval)"]
+    H --> I["Execute explicitly selected approved operations"]
+    I --> J["Candidate pending_validation → independent runtime validation"]
+    J -->|"passed: atomic activation"| K["Compare before and after; download active version reports/files"]
+    J -->|"blocked: candidate rejected, prior active unchanged"| L["Return to plan and revise"]
     K --> M["Generate and download reports and cleaned files"]
 ```
 
@@ -267,12 +284,12 @@ flowchart LR
 | State | What the user sees | What is disabled |
 |---|---|---|
 | Run `running` | Stage stepper with live progress; partial results appear as stages finish (issues after detection) | Plan editing, execution |
-| Run `awaiting_review` | "N recommendations await your review" callout; plan tab badge with pending count | Execution until ≥ 1 approval |
-| Run `approved_for_execution` | Plan header shows "Approved: X operations"; Execute button enabled | Editing approved ops without re-approval (edit resets state) |
-| Run `executing` | Progress with current operation, cancel note ("Cancellation takes effect between operations") | Plan edits |
-| Run `validating` | Checklist animation/step list | Downloads of cleaned data |
-| Run `completed` | Success banner + validation summary; Results/Reports unlocked | — |
-| Run `needs_attention` | Red banner with blocking failure summary and "Return to plan" | Cleaned-data export; reports still allowed |
+| Run `awaiting_review` | "N recommendations await your review" callout; plan tab badge with pending count | Execution until ≥1 approval and no operations pending |
+| Run `approved_for_execution` | Plan header shows "Approved: X operations · Pending: 0"; Execute button enabled and requires explicit selection of approved operations | Editing approved ops without re-approval (edit resets state to pending) |
+| Run `executing` | Progress with current operation, cancel note ("Cancellation takes effect between operations"); execution job never auto-retries | Plan edits |
+| Run `validating` | Checklist animation/step list; candidate pending_validation | Downloads of cleaned data or recipes; only prior active version is downloadable |
+| Run `completed` | Success banner + validation summary (candidate activated); Results/Reports unlocked | — |
+| Run `needs_attention` | Red banner with blocking failure summary, candidate rejected/failed and prior active unchanged; "Return to plan" | Cleaned-data export; reports/validation JSON still viewable |
 | Run `failed` | Error card with cause, request id, retry action if retryable | Everything downstream |
 
 ### 4.3 Error, empty and edge states (excerpt)
@@ -281,8 +298,8 @@ flowchart LR
 - **File rejected:** specific reason + "What to do" hint (re-save as `.xlsx`, remove password/macros, reduce size).
 - **Ambiguous dates:** inline clarification card on the recommendation; ambiguous values are explicitly listed as preserved-and-flagged.
 - **Unknown issue type with no template:** issue shown; manual operation dialog offered; no fake recommendation.
-- **LLM enabled but provider fails:** small non-blocking toast "AI assistant unavailable — deterministic suggestions are shown" (run continues).
-- **Job stalled:** after heartbeat timeout, status pill shows "Queued again (attempt 2/2)".
+- **LLM enabled but provider fails (Phase 3):** small non-blocking toast "AI assistant unavailable — deterministic suggestions are shown" (run continues).
+- **Job stalled:** for retryable analysis jobs, status pill shows "Queued again (attempt 2/2)"; `execute_plan` jobs have `max_attempts=1` and show "Execution failed — no version activated; return to plan" instead of retrying.
 - **Stale tab / concurrent edit:** 409 responses surface as "This plan changed in another tab — reload" with a reload button.
 
 ---

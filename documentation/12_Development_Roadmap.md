@@ -1,7 +1,7 @@
 # 12 — Development Roadmap
 
 > **DataRescue AI** · Planning document (v1.0) · 17 December 2026
-> **Status:** Roadmap and task plan only. No code exists yet. Estimates are **planning estimates in ideal developer-days** for one student developer and must be revised after Week 2.
+> **Status:** Roadmap and task plan only. No code exists yet. Estimates are **planning estimates in hours (h)** for one student developer (~8 h = 1 ideal developer-day) and must be revised after Week 2.
 > **Related:** [01_Project_Vision.md](./01_Project_Vision.md) · [03_System_Architecture.md](./03_System_Architecture.md) · [09_Data_Processing_Workflow.md](./09_Data_Processing_Workflow.md) · [10_Security_and_Reliability.md](./10_Security_and_Reliability.md) · [11_Datasets_and_Evaluation.md](./11_Datasets_and_Evaluation.md) · [13_Mini_to_Major_Project_Strategy.md](./13_Mini_to_Major_Project_Strategy.md)
 
 ---
@@ -11,16 +11,16 @@
 - **Four phases** follow the project's academic structure: **Phase 1 — Core MVP** (the mini project, ~12 weeks), **Phase 2 — Advanced Data Intelligence**, **Phase 3 — Agentic AI Layer**, **Phase 4 — Advanced Capabilities & Production** (the major-project expansion). The phase content is consistent with [01](./01_Project_Vision.md) §8, [03](./03_System_Architecture.md) and [09](./09_Data_Processing_Workflow.md) §12.1.
 - **A phase ships only when its Definition of Done (DoD) is met.** Later-phase work is not allowed to destabilise an earlier phase's tests; feature flags and additive migrations only.
 - **Deterministic-first rule:** every Phase 2–4 feature is an *addition* behind a flag or new endpoint; Phase 1 remains fully usable with every later feature disabled.
-- **Estimates** are in ideal developer-days (`d`) for one developer. They exclude coursework/exam weeks. Phase 1 is budgeted against the 12-week mini-project calendar in §4.
+- **Estimates** are in **hours (`h`)** for one developer (~8 h per ideal developer-day). They exclude coursework/exam weeks. Phase 1 is budgeted against the realistic 12-week mini-project calendar in §4: **12 weeks × 15–20 h/week = 180–240 h available**, with a **148 h build estimate plus 32–92 h contingency/buffer** (target ~130–160 h build; no claim of fitting more scope than this). Phase 2–4 estimates are recalculated in the same unit.
 
 ### 1.1 Phase overview
 
-| Phase | Theme | Calendar | Core outcome | Detailed in |
+| Phase | Theme | Calendar / effort | Core outcome | Detailed in |
 |---|---|---|---|---|
-| **1** | Core MVP (`mini project`) | ~12 weeks | Complete upload → issues → recommendations → approval → execution → validation → report workflow on CSV/TSV/XLSX; deterministic; tested; measured on synthetic evaluation bundle | §3, §4, §5 |
-| **2** | Advanced Data Intelligence | Major sem. 1 (≈ 14–16 weeks part-time) | Full schema matching, entity resolution with review, cross-file operations, reusable recipes, richer rules, Member roles | §6 |
-| **3** | Agentic AI Layer | Major sem. 1–2 | Optional LLM planner/objective parser/semantic signals/narrative, RAG with citations, `impute_model`, orchestration re-evaluation (LangGraph only if triggers hit) | §7 |
-| **4** | Advanced Capabilities & Production | Major sem. 2 | MCP read-only connectors, PostgreSQL/object storage/Redis workers, monitoring, governance, larger files, write-to-new-destination | §8 |
+| **1** | Core MVP (`mini project`) | ~12 weeks; 180–240 h available; **~148 h build** + 32–92 h buffer | Complete upload → issues → recommendations → review-all approval → execution → candidate validation → activation/report workflow on CSV/TSV/XLSX; structured objective + deterministic task engine; per-dataset cleaning; 8 core detectors; basic matcher; deterministic; tested; measured on synthetic bundle + per-dataset tasks | §3, §4, §5 |
+| **2** | Advanced Data Intelligence | Major sem. 1 (≈ 14–16 weeks part-time); **~190–240 h** (≈ 232 h indicative) | Full weighted schema matching, entity resolution with review, remaining 7 detectors, cross-file operations, reusable recipes, richer rules, Member roles | §6 |
+| **3** | Agentic AI Layer | Major sem. 1–2; **~110–150 h** (≈ 134 h indicative, partly optional) | Optional LLM tasks (`parse_objective`, `suggest_plan`, `semantic_column_match`, `suggest_rules`, `explain_summary`), RAG with citations, `impute_model`, orchestration re-evaluation (LangGraph only if triggers hit) | §7 |
+| **4** | Advanced Capabilities & Production | Major sem. 2; **~190–240 h** (≈ 234 h indicative) | MCP read-only connectors, PostgreSQL/object storage/Redis workers, monitoring, governance, larger files, write-to-new-destination | §8 |
 
 ```mermaid
 flowchart LR
@@ -54,8 +54,8 @@ flowchart LR
 
 | Gate | At end of | Exit criteria (all required) |
 |---|---|---|
-| **M0 — Scope frozen** | Week 2 | This documentation set reviewed and approved by guide; datasets/licences verified for D3/D4 (+Raha subset); demo scenario frozen; evaluation targets agreed as targets |
-| **M1 — MVP acceptance** | Week 12 | Every item of the MVP acceptance checklist (§9) checked with evidence; Phase 1 DoD (§3.7) met; evaluation tables generated by the harness; demo runs offline with LLM disabled |
+| **M0 — Scope frozen** | Week 2 | This documentation set reviewed and approved by guide; datasets/licences verified for D3/D4 (+Raha subset); demo scenario frozen; evaluation targets agreed as targets; Phase 1 scope (per-dataset cleaning, 8 detectors, basic matcher, structured objective, review-all, candidate validation) frozen |
+| **M1 — MVP acceptance** | Week 12 | Every item of the MVP acceptance checklist (§9) checked with evidence; Phase 1 DoD (§3.7) met; evaluation tables generated by the harness (D3 + D4 per-dataset tasks + Raha subset); demo runs offline with LLM disabled; 148 h build + buffer consumed within 180–240 h budget with overruns documented |
 | **M2 — Intelligence layer** | Phase 2 end | Schema matching and ER evaluated on D4 + public benchmarks; no auto-merge of `candidate`/`speculative` pairs is possible (tested); recipes re-run produces identical checksums on compatible schemas; false-merge test cases pass |
 | **M3 — Optional AI verified** | Phase 3 | Each LLM feature either beats deterministic fallback by a pre-declared margin or is documented as optional/cut; RAG outputs carry verified citations; no new security test failures; LLM-off suite still passes |
 | **M4 — Production target** | Phase 4 | Postgres/object storage/Redis adapters pass the same integration suite; read-only MCP connector demo; monitoring dashboards/alerts defined; role-based access tests pass |
@@ -78,118 +78,117 @@ flowchart LR
 
 ## 3. Phase 1 — Core MVP (mini project)
 
-**Goal:** a working full-stack application that takes messy CSV/TSV/XLSX files through profiling, issue detection, basic schema candidates, deterministic recommendations, human approval, safe execution on a working copy, independent validation (with export gating), and downloadable outputs/reports — with tests and measured evaluation results, and **fully functional with no LLM**.
+**Goal:** a working full-stack application that takes messy CSV/TSV/XLSX files through profiling, issue detection (8 core detectors), basic schema candidates, deterministic recommendations, human review-all approval, safe execution of explicitly selected approved operations on a working copy, independent validation **before activation** (candidates stay `pending_validation` until validated; blocking failure → `rejected_validation`), and downloadable outputs/reports only from `active` versions — with tests and measured per-dataset evaluation results, and **fully functional with no LLM**.
 
 ### 3.1 Features (Phase 1 scope)
 
 | # | Feature | Source FR |
 |---|---|---|
 | P1-F01 | Account register/login/refresh/logout, project CRUD, archive | FR-01 |
-| P1-F02 | Multi-file upload (CSV/TSV/XLSX) with validation, encoding/delimiter detection, sheet listing/preview, sheet import to raw-first Parquet v1 | FR-02 |
-| P1-F03 | Dataset/version browsing, original checksum displayed, version history, rollback to earlier version | FR-13 |
-| P1-F04 | Profiling job + profile JSON + profile dashboard + quality snapshot (`dqsnapshot@1`) | FR-03 |
-| P1-F05 | Detector registry and Phase 1 detectors: missing values, duplicate rows, type inconsistency, invalid format, ambiguous date, representation inconsistency, outlier (IQR/z-score flag), schema violation, invalid category (against rules dictionary), invalid range (against rules) | FR-04 |
-| P1-F06 | Basic schema matching candidates (column name normalisation, type compatibility, value-overlap on keys) with approve/reject decisions | FR-05 |
+| P1-F02 | Multi-file upload (CSV/TSV/XLSX) with validation: BOM/UTF-16LE/BE/UTF-8-sig/charset-normalizer/CP1252 detection before binary/NUL rejection, delimiter detection, isolated child-process parse/probe with parent-enforced 120 s kill, archive/macro guards, sheet listing/preview, Excel underlying values + observed number-format metadata + cached-formula-only policy; async `POST /files/{id}/import` → `202 {job_id}` (`import_file` job) producing raw-first Parquet v1 | FR-02 |
+| P1-F03 | Dataset/version browsing (`pending_validation`, `active`, `superseded`, `rejected_validation`, `failed`), original checksum displayed, version history, rollback to earlier validated version, exports only from `active` | FR-13 |
+| P1-F04 | Profiling job + profile JSON + profile dashboard + quality snapshot (`dqsnapshot@1`); sample rows stored for UI only and never sent to LLMs | FR-03 |
+| P1-F05 | Detector registry and **Phase 1's 8 well-tested core detectors**: `missing_values`, `duplicate_rows`, `type_inconsistency`, `invalid_format` (fixed reviewed patterns only), `ambiguous_date`, `representation_inconsistency`, `outlier` (IQR + modified z-score flags), `invalid_category` (against confirmed structured rule/dictionary). Phase 2 adds the remaining 7 types (`duplicate_entities`, `unit_inconsistency`, `invalid_range`, `schema_violation`, `referential_integrity`, `record_conflict`, `functional_dependency_violation`) | FR-04 |
+| P1-F06 | Basic schema matching candidates (normalised name similarity, type compatibility, value-overlap/containment heuristic on key-like columns) with separate relationship decisions (`candidate`/`approved`/`rejected`/`edited`) and the five ordinal confidence labels; clearly labelled as basic matcher, distinct from Phase 2 full weighted scorer; Phase 1 cross-file execution deferred | FR-05 |
 | P1-F07 | Structured rules store (value dictionaries, range constraints, quality policies, column definitions) and rule citation in recommendations | FR-07 |
-| P1-F08 | Deterministic objective parser (objective text → structured `objective` record: entities/measures/dimensions/constraints/outputs; `source:"default"`), no LLM | FR-06 |
-| P1-F09 | Recommendation engine + decision policy + risk/confidence labels + issue→recommendation mapping for MVP ops | FR-08 |
-| P1-F10 | Typed operation registry (MVP ops): `rename_column`, `normalize_text`, `normalize_missing_tokens`, `standardize_date`, `cast_type`, `map_category`, `fill_missing`, `add_flag_column`, `deduplicate_exact`, `handle_outlier`, `replace_values` | FR-08, FR-10 |
-| P1-F11 | Plan builder + plan/operation endpoints; edits reset approval; plan hash | FR-08 |
-| P1-F12 | Dry-run preview endpoint + UI diff sample | FR-08 |
-| P1-F13 | Approval centre: approve/reject/defer/edit, bulk decisions, server-side enforcement, optional auto-approval for `rule_confirmed` + low risk (opt-in) | FR-09 |
-| P1-F14 | Executor for MVP ops on working copy; staging + atomic publish; change-set capture; execution logs; failure without partial publish | FR-10 |
-| P1-F15 | Validation engine: `schema`, `integrity`, `operation_postcondition`, `regression_guard`, `task`, `provenance` checks as applicable to Phase 1 ops; blocking failures lock cleaned exports | FR-11 |
-| P1-F16 | Reports and exports: HTML + JSON quality report, cleaned CSV/XLSX (formula-safe), change set/affected rows, validation JSON, recipe JSON + Python text, audit bundle; before/after comparison | FR-12 |
-| P1-F17 | Run state machine, jobs queue/leases/sweeper, SSE + polling progress, run history/events, audit log | FR-14 |
-| P1-F18 | LLM adapter interface with `Disabled` and `Mock` providers only (optional stub; no hosted/local provider required for Phase 1 DoD) | FR-06 (optional part) |
-| P1-F19 | Test suite (unit/integration/API/negative auth/parser/injection/failed-validation/rollback/e2e) + evaluation harness + D3/D4 datasets + first measured results | §11, §10 |
+| P1-F08 | Structured objective record (measures, dimensions, filters, requested outputs, constraints) via a structured form + limited predefined natural-language templates, validated with explicit unsupported/ambiguous handling; **deterministic task-execution engine** (aggregations/group-bys) computing per-dataset task answers and expectation checks; no LLM | FR-06 |
+| P1-F09 | Recommendation engine + deterministic decision policy + risk levels + five uniform confidence labels (`rule_confirmed`, `strong_evidence`, `candidate`, `speculative`, `unknown`) + issue→recommendation mapping for Phase 1 single-dataset ops; no auto-approval | FR-08 |
+| P1-F10 | Typed closed operation registry (11 Phase 1 single-dataset ops): `rename_column`, `normalize_text`, `normalize_missing_tokens`, `standardize_date`, `cast_type`, `map_category`, `fill_missing` (**only `constant` and `dictionary` from confirmed structured rules; never identifiers/keys/dates**), `add_flag_column`, `deduplicate_exact`, `handle_outlier`, `replace_values`; structured predicate DSL, no arbitrary user-supplied regex | FR-08, FR-10 |
+| P1-F11 | Plan builder + plan/operation endpoints; plan status computation; edits reset approval to `pending`; `plan_hash`; relationship decisions kept separate from operation approvals | FR-08 |
+| P1-F12 | Dry-run preview endpoint + UI before→after sample/diff; shared implementation with execution | FR-08 |
+| P1-F13 | Approval centre (review-all only): approve/reject/defer/edit, bulk decisions, no auto-approval setting/state/path; server-side enforcement; execution request requires explicit `{plan_id, operation_ids}` and ≥1 approved op with no pending ops; relationship decisions separate | FR-09 |
+| P1-F14 | Executor for Phase 1 ops on staged working copy; change-set capture; execution logs; **candidate version `pending_validation`** created in one DB transaction with validation job; `execute_plan` `max_attempts=1` never auto-retried; failure before candidate tx leaves prior active unchanged | FR-10 |
+| P1-F15 | Independent validation engine (runtime, pre-activation): `schema`, `integrity`, `operation_postcondition`, `operation_scope_guard` (renamed from `valid_cell_modification_guard`), `distribution_guard`/regression guards (`quality_delta_guard`, `null_increase_guard`, `distribution_shift_guard`, `aggregate_drift_guard`, `duplicate_reintroduction_guard`, `untouched_rows_identity_guard`), deterministic `task` checks, `provenance`; blocking failure → candidate `rejected_validation` (infra error → `failed`), prior active unchanged, run `needs_attention`; offline evaluation metrics (FRR/repair precision/recall) are separate harness work | FR-11 |
+| P1-F16 | Reports and exports from `active` validated versions only: HTML + JSON quality report, cleaned CSV/XLSX (formula-safe), change set/affected rows, validation JSON, recipe JSON + Python text, audit bundle; before/after comparison; validation/report JSON inspectable for rejected candidates (no cleaned-data export) | FR-12 |
+| P1-F17 | Run state machine, canonical job queue (`queued|running|succeeded|failed|cancelled|dead`, `available_at`, `locked_by`, lease/heartbeat/`timeout_seconds`, bounded retries except `execute_plan`), startup reconciliation of stale `pending_validation` candidates + 24 h orphan sweep, SSE + polling progress, run history/events, audit log | FR-14 |
+| P1-F18 | LLM adapter interface with `Disabled` and `Mock` providers only and a value-free context-card contract (no `sample_values`/sample rows ever; user text flagged possible PII; no raw-value opt-in) — no real provider integration required for Phase 1 DoD | FR-06 (optional part) |
+| P1-F19 | Test suite (unit/integration/API/negative auth/encoding/Excel/parser-isolation/failed-validation/rollback/e2e/Windows file handling) + evaluation harness + D3/D4 datasets + first measured per-dataset results (runtime validation vs offline metrics separated) | §11, §10 |
 | P1-F20 | Optional late-MVP: Docker Compose (`web`, `api`, `worker`) and a demo seed script | Deployment |
 
-*Explicitly out of Phase 1:* entity resolution, full schema-matching UI, cross-file join/concat execution (`align_and_concat`, `join_lookup`), recipes reuse, RAG, any LLM provider integration beyond the interface, Postgres/S3/Redis, MCP, multi-user roles.
+*Explicitly out of Phase 1:* auto-approval (any setting/state/path), full cross-file analytical integration (`align_and_concat`, `join_lookup`), entity resolution, full weighted schema matcher, Phase 2 detectors, `mean`/`median`/`mode` or model imputation, recipes reuse, RAG, any real LLM provider integration, arbitrary user-supplied regex, Postgres/S3/Redis, MCP, multi-user roles.
 
 ### 3.2 Dependencies
 
-- **External:** Python 3.11+, Node.js LTS, pnpm/npm; no paid services; no LLM account required. Datasets D3/D4 generated locally; Raha subset downloaded if licence check passes.
+- **External:** Python 3.12+ (standardized backend version), Node.js LTS, pnpm/npm; no paid services; no LLM account required. App-generated UUIDv4 identifiers. Datasets D3/D4 generated locally; Raha subset downloaded only if licence check passes (CleanBench/AutoDCWorkflow/Valentine terms verified at M0 without blocking MVP).
 - **Internal (must exist before Phase 1 finishes):** documentation baseline M0; operation registry types shared between plan validation, preview and executor; job queue working before any analysis job; `dataset_versions` immutable storage before detectors; validation catalogue IDs stable before reports reference them.
 - **Phase 1 does not depend on any other phase.**
 
 ### 3.3 Technical tasks (workstream breakdown)
 
-Estimates: `d` = ideal developer-days. Total ≈ **62–70 ideal days** across 12 calendar weeks (≈ 55–60% of available time after coursework, leaving buffer).
+Estimates: `h` = hours. **Total ≈ 148 h build** (≈ 18.5 ideal 8-h days) across the 12 calendar weeks, within **180–240 available hours** (15–20 h/week), leaving **32–92 h contingency/buffer** (≈ 18–38% of available time, more than covering exam/illness weeks).
 
-**WS-A Platform & Auth (≈ 9 d)**
-
-| ID | Task | Est. | Depends on |
-|---|---|---|---|
-| A1 | Repo scaffold (backend/ frontend/ docs/ evaluation/), tooling config (ruff, mypy optional, ESLint, Prettier), CI skeleton | 1 | — |
-| A2 | FastAPI app factory, settings (pydantic-settings), `/health`, `/meta`, Problem JSON error handlers, request-id middleware, structured logging with denylist filter | 1.5 | A1 |
-| A3 | SQLAlchemy 2 models for MVP tables + Alembic initial migration + SQLite pragmas (WAL, FK, busy timeout) | 2 | A2 |
-| A4 | Auth: Argon2id, access JWT, refresh rotation/family/reuse detection, rate limiter, `/auth/*`, `/users/me*` | 2 | A3 |
-| A5 | `BlobStore` interface + `LocalBlobStore` (server keys, atomic writes, path containment check, sha256) + temp sweeper | 1 | A2 |
-| A6 | Project CRUD, archive/restore/purge, audit-log helper + append-only guard, project-scope authorization helper + tests | 1.5 | A3, A4 |
-
-**WS-B Ingestion & Data (≈ 8 d)**
+**WS-A Platform & Auth (20 h)**
 
 | ID | Task | Est. | Depends on |
 |---|---|---|---|
-| B1 | DB-backed job queue: enqueue, claim (lease), heartbeat, complete/fail, stale sweeper, retry policy; worker entry `python -m app.worker` | 2 | A3 |
-| B2 | Upload endpoint: streaming caps, extension/magic bytes, archive guards (ratio/size/entries/encryption/paths), macro rejection, probe pipeline, encoding/delimiter detection | 2.5 | A5 |
-| B3 | Raw-first snapshot import: text-preserving read, `__row_id`/`__source_row`, header normalisation, Parquet write to staging, checksum, version row + dataset pointer, limitations at import | 2 | B2, A3 |
-| B4 | Dataset/version endpoints, preview endpoint (CSV options), rollback endpoint, file delete rules | 1.5 | B3 |
+| A1 | Repo scaffold (backend/ frontend/ docs/ evaluation/), tooling config (ruff, mypy optional, ESLint, Prettier), CI skeleton (Windows + Linux) | 2 | — |
+| A2 | FastAPI app factory, settings (pydantic-settings), `/health`, `/meta`, Problem JSON handlers, request-id middleware, structured logging with denylist filter | 3 | A1 |
+| A3 | SQLAlchemy 2 models for MVP tables + Alembic initial migration + SQLite pragmas (WAL, FK, busy timeout) + UUIDv4 app-generated IDs | 4 | A2 |
+| A4 | Auth: Argon2id, access JWT, refresh rotation/family/reuse detection, rate limiter, `/auth/*`, `/users/me*`, basic-auth product scope | 4 | A3 |
+| A5 | `BlobStore` interface + `LocalBlobStore` (server keys, temp-then-atomic `os.replace` with Windows notes, path containment check, sha256) + 24 h orphan/staging sweeper | 3 | A2 |
+| A6 | Project CRUD, archive/restore/purge, audit-log helper + append-only guard, project-scope authorization helper + negative-auth tests | 4 | A3, A4 |
 
-**WS-C Analysis (≈ 9.5 d)**
-
-| ID | Task | Est. | Depends on |
-|---|---|---|---|
-| C1 | Type & semantic hint inference; profiler metrics via DuckDB/PyArrow; profile JSON + DB persistence; quality snapshot formulas | 2.5 | B3 |
-| C2 | Detector framework (registry, context, evidence, affected-row samples) + deterministic detectors: missing, duplicates exact, representation inconsistency, ambiguous date, schema violation | 2.5 | C1 |
-| C3 | Statistical/numeric detectors: type inconsistency, invalid format, outlier (IQR + modified z-score), invalid category/range against structured rules | 2 | C2, D1 |
-| C4 | Basic schema candidate matcher (header normalisation, type compatibility, value overlap on key-like columns), relationship candidates + decision endpoints | 2.5 | C1 |
-
-**WS-D Decision & Execution (≈ 12.5 d)**
+**WS-B Ingestion & Data (19 h)**
 
 | ID | Task | Est. | Depends on |
 |---|---|---|---|
-| D1 | Rules table + CRUD endpoints + validation per `rule_type` + deactivate/versioning | 1.5 | A3 |
-| D2 | Objective record schema + deterministic parser (entities/measures/dimensions/constraints/outputs from text & tokens; `source:"default"`) | 1 | A3 |
-| D3 | Operation registry: typed Pydantic param models for 11 MVP ops, target schema, predicate DSL, shared validation helpers, plan limits | 2 | — |
-| D4 | Preview service (dry-run pure function per op returning samples + estimates + precondition results) | 1.5 | D3, C1 |
-| D5 | Recommendation engine: issue→candidate op mapping, decision policy, risk levels, confidence labels, evidence refs (issue/rule/provenance), expected impact | 2 | C2, C3, D1, D3 |
-| D6 | Plan builder job (`build_plan`), plan/plan_operations endpoints, edit resets approval, plan status computation, `plan_hash` | 1.5 | D5 |
-| D7 | Approval endpoints (single, bulk), auto-approval policy (opt-in, rule-confirmed+low only), state transitions, execute preconditions | 1.5 | D6, A6 |
-| D8 | Executor for 11 MVP ops on pandas working copy; preconditions; change-set capture; staged output; failure table; execution endpoints; worker integration | 2.5 | D7, D3 |
+| B1 | DB-backed canonical job queue: enqueue, claim (lease), `heartbeat_at`/`lease_expires_at`, complete/fail, standard statuses, stale sweeper, bounded retry policy (`execute_plan` max_attempts=1), startup reconciliation hook; worker entry `python -m app.worker` | 4 | A3 |
+| B2 | Upload endpoint: streaming caps, extension/magic, archive guards, macro rejection, **isolated child-process parse/probe with parent-enforced 120 s kill**, BOM/UTF-8-sig/UTF-16LE/BE/charset-normalizer/CP1252 detection before binary/NUL rejection, delimiter detection, async import endpoint `202 {job_id}` (`import_file` job) | 6 | A5 |
+| B3 | Raw-first snapshot import: deterministic Excel underlying values + observed number-format metadata + cached-formula-only policy (uncached → null + warning), `__row_id`/`__source_row`, header normalisation, Parquet write to staging, checksum, version row + dataset pointer, limitations | 5 | B2, A3 |
+| B4 | Dataset/version endpoints (statuses/lifecycle display, active-only downloads), preview endpoint (CSV options, `preview_values` UI-only), rollback endpoint, file delete rules | 4 | B3 |
 
-**WS-E Validation & Reporting (≈ 9 d)**
+**WS-C Analysis (18 h)**
 
 | ID | Task | Est. | Depends on |
 |---|---|---|---|
-| E1 | Validation engine framework + Phase 1 check catalogue implementations: schema, integrity, postconditions, regression guards (`quality_delta_guard`, `valid_cell_modification_guard`, `null_increase_guard`, `distribution_shift_guard`, `aggregate_drift_guard`, `duplicate_reintroduction_guard`, `untouched_rows_identity_guard`), `task` aggregate checks, provenance check | 3 | D8, C1 |
-| E2 | Publish transaction + validation job orchestration + run state transitions (`validating` → `completed` / `needs_attention`) + export lock logic | 1.5 | E1, B1 |
-| E3 | Report builder (`ReportJSON`), Jinja2 HTML template with escaping, JSON artifact, quality comparison, history/recipe sections | 2 | E1 |
-| E4 | Exports: cleaned CSV (formula neutralisation), XLSX text-cells, recipe JSON, recipe Python text, audit bundle ZIP, change-set Parquet; artifact endpoints + download checks | 2.5 | E3 |
+| C1 | Type & semantic hint inference; profiler metrics via DuckDB/PyArrow (read-only); profile JSON + DB persistence; quality snapshot formulas; UI-only sample rows excluded from LLM card | 5 | B3 |
+| C2 | Detector framework (registry, context, evidence, affected-row samples) + deterministic detectors: `missing_values`, `duplicate_rows`, `representation_inconsistency`, `ambiguous_date` | 4 | C1 |
+| C3 | Statistical/rule detectors: `type_inconsistency`, `invalid_format` (fixed reviewed patterns only), `outlier` (IQR + modified z-score), `invalid_category` against confirmed structured rules/dictionaries | 4.5 | C2, D1 |
+| C4 | Basic schema candidate matcher (normalised name similarity, type compatibility, value-overlap/containment heuristic on key-like columns), candidate list + separate relationship decision endpoints; five ordinal labels, no `weak` | 4.5 | C1 |
 
-**WS-F Frontend (≈ 11 d)**
-
-| ID | Task | Est. | Depends on |
-|---|---|---|---|
-| F1 | Next.js app shell, design tokens, API client (auth in memory, single-flight refresh, typed via openapi-typescript), layout/nav, SSE hook | 2 | A4 (API), CI contract step |
-| F2 | Landing, login/register, dashboard, settings (account, LLM consent placeholder), project workspace | 1.5 | F1, A6 |
-| F3 | Upload page (drag-drop, validation results, sheet selection/preview, import) + dataset overview | 1.5 | F2, B2/B3 |
-| F4 | Profiling dashboard + issues explorer (filters, evidence, affected rows, triage) | 2 | F3, C1/C2 |
-| F5 | Recommendations page + transformation review (plan operations, preview diff, approve/reject/defer/edit, bulk decisions, execute) | 2 | F4, D4–D7 |
-| F6 | Results comparison, validation page (checks, blocking failures, before/after), run history/events | 2 | F5, E1–E3 |
-| F7 | Reports & downloads page, rules management UI, error/empty/loading states polish | 1 | F6, E4 |
-
-**WS-G Quality & Evaluation (≈ 11 d; partly parallel with WS-C–E)**
+**WS-D Decision & Execution (28 h)**
 
 | ID | Task | Est. | Depends on |
 |---|---|---|---|
-| G1 | Pytest infrastructure + fixtures (CSV variants, XLSX workbooks incl. 3-sheet/fixture errors, bad files) + unit tests for parser/profiler helpers | 1.5 | A1 |
-| G2 | D3 corruption generator (`corruptor@1`) + manifests; D4 domain bundle generator + reference answers script; dataset manifest/licence file | 2 | — |
-| G3 | Evaluation harness: adapters (via public API/service layer), scoring module (all MVP metrics from [11](./11_Datasets_and_Evaluation.md) §3) + scorer unit tests; results JSON + summary tables | 3 | G2, E4 |
-| G4 | Security & negative test suite per [10](./10_Security_and_Reliability.md) §14 (authZ, state enforcement, path safety, formula injection, upload guards, LLM privacy with mock) | 1.5 | A4–E4 (incremental) |
-| G5 | E2E happy path + blocking-validation path + rollback path (Playwright, or API-driven Playwright hybrid) | 1.5 | F5–F7 |
-| G6 | Run first full evaluation on D3 + D4 + Raha subset; baselines B1/B2; generate tables | 1.5 | G3, E4 |
+| D1 | Rules table + CRUD endpoints + validation per `rule_type` + deactivate/versioning | 3 | A3 |
+| D2 | Structured objective schema + form/template validation + limited predefined NL template mapping with unsupported/ambiguity handling + deterministic task-execution engine (aggregations/group-bys) + per-dataset task expectation checks | 3.5 | A3, C1 |
+| D3 | Operation registry: typed Pydantic param models for the 11 Phase 1 single-dataset ops, target schema, fixed reviewed patterns/structured predicate DSL, shared validation helpers, plan limits (no arbitrary user regex) | 4 | — |
+| D4 | Preview service (dry-run pure function per op returning samples + estimates + precondition results; shared with execution) | 3.5 | D3, C1 |
+| D5 | Recommendation engine: issue→candidate op mapping, decision policy, risk levels, five confidence labels, evidence refs (issue/rule/provenance), expected impact; `fill_missing` only `constant`/`dictionary` from confirmed rules | 4 | C2, C3, D1, D3 |
+| D6 | Plan builder job (`build_plan`), plan/plan_operations endpoints, plan status computation (`draft|awaiting_approval|partially_approved|approved|rejected|executed|superseded`), edit resets approval, `plan_hash` | 3 | D5, D2 |
+| D7 | Approval endpoints (single/bulk, **review-all only — no auto-approval path/setting/enum**), execute preconditions incl. explicit `{plan_id, operation_ids}` all approved + no pending, relationship-decision separation, state transitions | 3 | D6, A6 |
+| D8 | Executor for 11 Phase 1 ops on pandas working copy; preconditions; change-set capture; candidate version `pending_validation` staging + DB transaction with validation job (current version unchanged); failure table; execution endpoints; worker integration | 4 | D7, D3 |
+
+**WS-E Validation & Reporting (21 h)**
+
+| ID | Task | Est. | Depends on |
+|---|---|---|---|
+| E1 | Runtime validation engine framework + Phase 1 check catalogue: schema, integrity, postconditions, `operation_scope_guard` (renamed), `quality_delta_guard`, `null_increase_guard`, `distribution_shift_guard`, `aggregate_drift_guard`, `duplicate_reintroduction_guard`, `untouched_rows_identity_guard`, deterministic `task` checks, provenance; explicit offline-metric separation | 6 | D8, C1, D2 |
+| E2 | Candidate validation-before-publish orchestration + atomic activation transaction (`pending_validation`→`active`, previous→`superseded`, `current_version_id` update; blocking fail→`rejected_validation`, infra→`failed`, run `needs_attention`), crash reconciliation (stale pending re-enqueue, orphan grace), export-gate logic | 4.5 | E1, B1 |
+| E3 | Report builder (`ReportJSON`), Jinja2 HTML template with escaping, JSON artifact, quality comparison, validation/history sections; rejected-candidate validation JSON inspectable | 4.5 | E1 |
+| E4 | Exports from `active` versions only: cleaned CSV (formula neutralisation), XLSX text-cells, recipe JSON, recipe Python text, audit bundle ZIP, change-set Parquet; artifact endpoints + download checks | 6 | E3, E2 |
+
+**WS-F Frontend (20 h; MVP subset of the 15-page design — ~8 route groups per [08](./08_Frontend_Product_Design.md) §1.1.1)**
+
+| ID | Task | Est. | Depends on |
+|---|---|---|---|
+| F1 | Next.js app shell, design tokens, API client (auth in memory, single-flight refresh, typed via openapi-typescript), layout/nav, SSE hook | 4 | A4 (API), CI contract step |
+| F2 | Auth pages (`/login`, `/register`), dashboard/projects (`/dashboard`), minimal landing, project settings (no auto-approval toggle) | 3.5 | F1, A6 |
+| F3 | Upload workspace (drag-drop, validation cards, sheet selection/preview, async import progress) + dataset overview/profile core panels | 3 | F2, B2/B3, C1 |
+| F4 | Run workspace: issues explorer (filters, evidence, affected rows), recommendations, basic relationship candidate list with confirm/reject/edit | 3.5 | F3, C2/C3, C4, D5 |
+| F5 | Run workspace: plan approval centre (review-all, preview diff, approve/reject/defer/edit, bulk decisions, explicit execute), results/validation views, history | 3.5 | F4, D4–D8, E1/E2 |
+| F6 | Reports & downloads page (active versions only), rules management UI, settings/account, error/empty/loading polish | 2.5 | F5, E3/E4, D1 |
+
+**WS-G Quality & Evaluation (22 h; partly parallel with WS-C–E)**
+
+| ID | Task | Est. | Depends on |
+|---|---|---|---|
+| G1 | Pytest infrastructure + fixtures (CSV variants UTF-8/UTF-8 BOM/UTF-16LE/UTF-16BE/CP1252, XLSX `00000` IDs/formats/cached & uncached formulas, bad files, encoding edge cases) + unit tests for parser/profiler helpers + parser-isolation timeout test | 3.5 | A1 |
+| G2 | D3 corruption generator (`corruptor@1`) + manifests; D4 domain bundle generator + **per-dataset** reference answers script; dataset manifest/licence file | 4 | — |
+| G3 | Evaluation harness: adapters (public API/service layer), scoring module (offline metrics from [11](./11_Datasets_and_Evaluation.md) §3 incl. manifest-based FRR/repair precision/recall + runtime validator blocking via harmful-plan set) + scorer unit tests; results JSON + summary tables | 5 | G2, E4 |
+| G4 | Security & negative test suite per [10](./10_Security_and_Reliability.md) §14 (authZ, review-all/explicit-selection enforcement, path safety + Windows file handling, formula injection, upload/zip guards, Excel policy, LLM value-free canary with mock) | 3 | A4–E4 (incremental) |
+| G5 | E2E happy path + candidate validation-blocked path + rollback path (Playwright or API-driven Playwright hybrid) | 3 | F5/F6 |
+| G6 | Run first full evaluation on D3 + **D4 per-dataset tasks** + Raha subset; baselines B1/B2; generate tables (runtime vs offline metrics separated) | 3.5 | G3, E4 |
 
 ### 3.4 Deliverables
 
@@ -197,22 +196,22 @@ Estimates: `d` = ideal developer-days. Total ≈ **62–70 ideal days** across 1
 2. Tagged repository state `v0.1.0-mvp` with all Phase 1 tasks merged.
 3. Evaluation harness, dataset generators, manifests, and **generated results tables** (no hand-typed numbers).
 4. Test suite with coverage of the required test categories.
-5. Demo script and walkthrough on the D4 scenario ("two sales files + customer master + products + returns").
+5. Demo script and walkthrough on the D4 scenario ("two sales files + customer master + products + returns"): Phase 1 uploads all five files, profiles them and produces basic schema candidates while cleaning/validating **each dataset individually**; integrated cross-file analysis is explicitly deferred to Phase 2 and not claimed in the demo.
 6. Updated documentation: implementation notes, known limitations, FR/NFR traceability matrix.
 
 ### 3.5 Testing requirements (Phase 1)
 
 | Category | Required cases |
 |---|---|
-| Unit | Date parsing and ambiguous-date handling; encoding/delimiter detection; header normalisation; each detector on golden fixture (positive + negative); decision policy/risk mapping; each op's precondition/postcondition; formula neutralisation; quality snapshot formulas |
-| Integration (DB + worker) | Upload → import → profile → detect → match → plan → approve → execute → validate → report; retry after simulated worker crash; stale lease recovery; rollback pointer switch; purge |
-| API contract | Schema responses match [07](./07_API_Specification.md) shapes; error codes; 404 cross-user for every route; 409 state violations; 422 validation |
-| Security | [10](./10_Security_and_Reliability.md) §14 table (at least: authZ, execute-without-approval, path traversal, zip bomb, macro file, formula injection, XSS payloads, LLM-mock raw-value canary) |
-| State machine | Invalid transitions rejected; plan edited after approval requires re-approval; stale `plan_hash` never publishes |
-| Validation/blocking | Each harmful-plan injection case in [11](./11_Datasets_and_Evaluation.md) §6.2 blocks; valid reference plans do not block |
+| Unit | Date parsing and ambiguous-date handling; encoding/BOM/delimiter detection (UTF-8, UTF-8 BOM, UTF-16LE/BE, Windows-1252); Excel underlying values + observed number formats (`00000`) + cached/uncached formulas; header normalisation; each of the 8 core detectors on golden fixture (positive + negative); decision policy/risk mapping; each op's precondition/postcondition (incl. `fill_missing` constant/dictionary only); formula neutralisation; quality snapshot formulas; fixed reviewed patterns only |
+| Integration (DB + worker) | Upload → async import → profile → detect → basic match → structured objective → plan → review-all approve → execute → candidate `pending_validation` → validate → activate (or `rejected_validation`, prior active unchanged, run `needs_attention`) → report; retry after simulated worker crash; stale lease recovery; stale `pending_validation` reconciliation; 24 h orphan grace; rollback pointer switch; purge |
+| API contract | Schema responses match [07](./07_API_Specification.md) shapes; error codes; 404 cross-user for every route; 409 state violations; 422 validation; `POST /files/{id}/import` returns `202 {job_id}`; structured objective validation; explicit `operation_ids` execute selection |
+| Security | [10](./10_Security_and_Reliability.md) §14 table (at least: authZ, execute-without-approval / pending / unselected op, no auto-approval state, path traversal + Windows file handling, zip bomb, macro file, formula injection, XSS payloads, LLM-mock value-free canary, parser-isolation kill) |
+| State machine | Invalid transitions rejected; plan edited after approval requires re-approval; stale `plan_hash` never creates/activates a candidate; relationship decisions separate from operation approvals |
+| Validation/blocking | Each harmful-plan injection case in [11](./11_Datasets_and_Evaluation.md) §6.2 blocks or warns as specified on the runtime validator; valid reference plans do not block; offline FRR/repair metrics computed only by the harness from manifests |
 | Determinism | Same input version + plan → identical output checksum; original source checksum unchanged after run |
-| E2E | Happy path, validation-blocked path (revise plan → re-execute → success), rollback path; runs in CI with LLM disabled |
-| Evaluation | Scorer unit tests; smoke suite < 2 min in CI; full suite on demand |
+| E2E | Happy path, validation-blocked path (candidate `rejected_validation`, return to plan, revise, re-execute, success), rollback path; runs in CI with LLM disabled |
+| Evaluation | Scorer unit tests; D4 per-dataset task scoring; smoke suite < 2 min in CI; full suite on demand |
 
 **Coverage target (pragmatic, not dogmatic):** ≥ 80% line coverage on backend `services/`, `processing/`, `validation/`, `execution/`; API route smoke coverage 100% of endpoints.
 
@@ -220,52 +219,53 @@ Estimates: `d` = ideal developer-days. Total ≈ **62–70 ideal days** across 1
 
 | Risk | Likelihood | Impact | Mitigation / trigger |
 |---|---|---|---|
-| Scope creep from Phase 2/3 features (ER, LLM, RAG, MCP) | High | Schedule slip, unfinished MVP | M0 scope freeze; Phase 2+ items rejected in PR review for MVP branch; separate backlog |
-| Profiling/execution slower than target on 250k rows | Medium | Poor demo | Follow [03](./03_System_Architecture.md) §12 (DuckDB columnar, vectorised pandas, sampling for correlations); measure at Week 6 gate; tune before adding features |
-| XLSX parsing edge cases (merged cells, formulas, hidden sheets) | Medium | Ingestion bugs | openpyxl read-only values mode, fixtures for edge workbooks, clear rejections, documented limitations |
+| Scope creep from Phase 2/3 features (ER, full weighted matcher, cross-file integration, LLM, RAG, MCP, auto-approval) | High | Schedule slip, unfinished MVP | M0 scope freeze; Phase 2+ items rejected in PR review for MVP branch; separate backlog; auto-approval explicitly not built |
+| Profiling/execution slower or more memory-hungry than target on 250k rows | Medium | Poor demo | Follow [03](./03_System_Architecture.md) §12 (DuckDB columnar read-only, vectorised pandas, sampling for correlations); benchmark incl. worst-case memory before claiming performance; measure at Week 6 gate; tune before adding features |
+| XLSX parsing edge cases (merged cells, formulas without cached values, number formats, hidden sheets) | Medium | Ingestion bugs | openpyxl read-only values mode, deterministic underlying-value policy + observed number-format metadata, fixtures for `00000`/formats/cached formulas, clear rejections, documented limitations |
+| Parser hangs / zip bombs / resource exhaustion | Medium | Worker stall | Isolated child-process probe killed at parent-enforced 120 s timeout; streaming caps; archive guards; tests with runaway probe |
 | Validation false blocks annoy/wrongly block valid plans | Medium | Core value doubted | Test on valid reference plans; tolerances configurable per check with defaults; track false-block rate |
 | Ambiguous dates repaired incorrectly | Medium | Safety-critical wrong output | Never auto-resolve ambiguous values; `preserve_and_flag` default; explicit tests |
-| Frontend takes longer than planned | Medium | Demo incomplete | Build API-first; pages in dependency order (F1–F5 before polish); keep tables simple (TanStack Table) |
-| Windows dev environment issues (paths, SQLite locking, `os.replace`) | Medium | Lost time | Code path-agnostic (`pathlib`, `blob store` abstraction), WAL + busy timeout, tests on Windows CI; document setup |
-| Evaluation harness becomes a second product | Medium | Time sink | Score only metrics in [11](./11_Datasets_and_Evaluation.md) §3; D3/D4 only for MVP; baselines B1/B2 only |
-| Solo-developer illness / exam weeks | Medium | Delay | 12-week plan contains ~30–35% buffer (≈ 65 ideal days work vs ~100 available days minus exams); weeks 11–12 include slack |
+| Frontend takes longer than planned | Medium | Demo incomplete | MVP builds only ~8 route groups of the 15-page design ([08](./08_Frontend_Product_Design.md) §1.1.1); defer relationship full mapper/recipes/knowledge base; build API-first; keep tables simple (TanStack Table) |
+| Windows dev environment issues (paths, SQLite locking, `os.replace`, long/reserved paths) | Medium | Lost time | Code path-agnostic (`pathlib`, `blob store` abstraction), same-volume `os.replace`, closed handles, fsync, SQLite WAL/backup notes, Windows CI tests, documented setup |
+| Evaluation harness becomes a second product | Medium | Time sink | Score only metrics in [11](./11_Datasets_and_Evaluation.md) §3; D3 + D4 per-dataset tasks + Raha subset for MVP; baselines B1/B2 only; no integrated cross-file or auto-approval evaluation in Phase 1 |
+| Solo-developer illness / exam weeks | Medium | Delay | **148 h build vs 180–240 h available (15–20 h/week × 12 weeks) = 32–92 h buffer (~18–38%)**; weeks 11–12 include slack; cut-line in §4 |
 
 ### 3.7 Definition of Done — Phase 1
 
 A feature/phase is done when **all** of the following hold:
 
-1. **Functional:** every Phase 1 feature P1-F01…P1-F17 works end-to-end through the UI and API; FR-01…FR-14 have a passing verification test.
+1. **Functional:** every Phase 1 feature P1-F01…P1-F19 (P1-F18 stub, P1-F20 optional) works end-to-end through the UI and API; FR-01…FR-14 have a passing verification test.
 2. **Acceptance checklist:** every item of the MVP acceptance checklist (§9) is checked with a linked test, artifact or screenshot as evidence.
-3. **Safety invariants (tested):** originals' SHA-256 unchanged after runs; zero non-registry operations executed; unapproved operations cannot execute (server-side test); blocking validation failure locks cleaned-data/recipe exports while reports stay downloadable; rollback works.
-4. **Security tests:** the Phase 1 rows of [10](./10_Security_and_Reliability.md) §14 pass.
-5. **Quality gates:** backend test suite green, coverage target met for core modules; lint/format clean; CI green on Windows (and Linux if available); OpenAPI types regenerated and contract test green; no secrets committed.
-6. **Evaluation:** harness runs on D3 + D4 (+ Raha subset if licence confirmed) with LLM disabled; generated results tables include detection P/R/F1 (pattern classes), **false-repair rate**, repair precision, task-answer correctness, integrity/block rate, harmful-plan block/false-block, runtime/memory; results recorded with commit SHA.
+3. **Safety invariants (tested):** originals' SHA-256 unchanged after runs; zero non-registry operations executed; unapproved operations cannot execute and there is no auto-approval path/state (server-side test); only explicitly selected approved operations execute; candidate stays `pending_validation` until independent validation passes (prior active unchanged on failure → `rejected_validation`/`failed`, run `needs_attention`); blocking failure locks cleaned-data/recipe exports while validation JSON stays inspectable; exports only from `active` versions; rollback works.
+4. **Security tests:** the Phase 1 rows of [10](./10_Security_and_Reliability.md) §14 pass (incl. UTF-16/BOM/CP1252 fixtures, Excel policy, parser-isolation kill, Windows file handling, value-free LLM canary).
+5. **Quality gates:** backend test suite green, coverage target met for core modules; lint/format clean; CI green on Windows (and Linux if available); OpenAPI types regenerated and contract test green; no secrets committed; all Python code targets Python 3.12+; UUIDv4 identifiers.
+6. **Evaluation:** harness runs on D3 + **D4 per-dataset tasks** (+ Raha subset if licence confirmed) with LLM disabled; generated results tables include detection P/R/F1 (8 core types), **offline** false-repair rate / repair precision / recall vs manifests, per-dataset task-answer correctness, runtime integrity/block rate, harmful-plan block/false-block, runtime/memory (incl. peak RSS); results recorded with commit SHA. No integrated cross-file or auto-approval metrics are claimed in Phase 1.
 7. **Docs:** README with setup + demo instructions; implementation notes; limitations; traceability matrix; demo dataset manifest.
-8. **Demo:** offline demo completes in ≤ 10 minutes from clean `DATA_DIR`: upload D4 files → run → review issues/recommendations → approve subset → execute → validation → report/downloads → rollback demo.
-9. **No regressions:** no Phase 2+ feature is required for any Phase 1 test or demo.
+8. **Demo:** offline demo completes in ≤ 10 minutes from clean `DATA_DIR`: upload D4 files → run (per-dataset cleaning) → review issues/recommendations/basic relationship candidates → approve subset (review-all) → execute explicitly selected ops → candidate validation activates → report/downloads → rollback demo. No full multi-file integration is claimed.
+9. **No regressions:** no Phase 2+ feature is required for any Phase 1 test or demo; `LLM_ENABLED=false` throughout.
 
 ---
 
 ## 4. Suggested 12-week mini-project timeline
 
-Aligned with the proposal's delivery plan; weeks are calendar weeks, each with a gate checkpoint. Work hours assume ~15–20 h/week alongside coursework.
+Aligned with the proposal's delivery plan; weeks are calendar weeks, each with a gate checkpoint. **Work budget: 12 weeks × 15–20 h/week = 180–240 h available; ~148 h build (A 20, B 19, C 18, D 28, E 21, F 20, G 22) + 32–92 h contingency/buffer.**
 
 | Week | Focus | Tasks (from §3.3) | Milestone / gate | Buffer notes |
 |---|---|---|---|---|
-| **1** | Requirements, design freeze, environment | M0 review of this documentation set; repo scaffold A1; verify dataset licences (D3/D4 own; Raha/CleanBench/Valentine); set up Python/Node/CI | Docs approved; repo builds | Keep scope frozen |
+| **1** | Requirements, design freeze, environment | M0 review of this documentation set; repo scaffold A1; verify dataset licences (D3/D4 own; Raha/CleanBench/Valentine); set up Python 3.12/Node/CI | Docs approved; repo builds | Keep scope frozen |
 | **2** | Skeleton + data model | A2, A3, A4 (auth start), G2 (generators start: D4/D3 first draft) | **M0 gate**: signed-off scope, demo scenario frozen, benchmark plan agreed | |
-| **3** | Auth + blob + queue | A4 finish, A5, A6, B1, B2 start | Login + project CRUD + upload validation working (API) | |
-| **4** | Ingestion end-to-end | B2 finish, B3, B4, F1, F2, F3 (upload UI) | **Milestone 1:** multi-file upload + sheet selection + raw snapshot import works end-to-end in browser | |
-| **5** | Profiling | C1, F4 (profile dashboard part), B1 refinements, C2 start | Profiles visible in UI; performance check on 100k rows | Tune DuckDB queries now if slow |
-| **6** | Detection + basic matching | C2 finish, C3, D1 (rules), C4, F4 issues explorer; G1 fixtures | **Milestone 2:** issue explorer functional; detector unit tests on D3 manifests | Mid-point review: re-estimate remaining tasks |
-| **7** | Planning | D2, D3, D4, D5, D5→D6 start, F5 (recommendations) | Recommendations visible with evidence/risk/confidence | |
-| **8** | Approval centre | D6 finish, D7, F5 (plan review, previews, decisions), G2 finish | **Milestone 3:** user can review, preview and approve a valid plan; edits reset approvals | |
-| **9** | Execution | D8, F6 (results/history part), E1 start (schema/integrity/postcondition checks) | Execution produces new version with change set; originals unchanged | Use staging + atomic publish from the start |
-| **10** | Validation + reporting | E1 finish (regression guards, task checks), E2, E3, F6 finish, G3 start | **Milestone 4:** blocking failure path works (needs_attention, export lock); HTML/JSON report generated | |
-| **11** | Exports, eval, tests | E4, F7, G3 finish, G4, G5, G6 first evaluation run | Evaluation tables generated; e2e tests green; security tests green | If behind: cut F7 polish and G5 Playwright depth, not safety tests |
-| **12** | Hardening, demo, report | Bug fixes; demo script; README; traceability matrix; optional Docker Compose (P1-F20); thesis/demo writeup | **M1 gate / Milestone 5:** stable full-stack MVP demo; results recorded; MVP checklist complete | Buffer week — no new features |
+| **3** | Auth + blob + queue | A4 finish, A5, A6, B1, B2 start (encoding/BOM/UTF-16 + isolated probe) | Login + project CRUD + upload validation working (API) | |
+| **4** | Ingestion end-to-end | B2 finish, B3 (Excel policy), B4, F1, F2, F3 (upload UI) | **Milestone 1:** multi-file upload + sheet selection + async import + raw snapshot works end-to-end in browser | |
+| **5** | Profiling | C1, F3 profile panels, B1 refinements, C2 start, D2 start | Profiles visible in UI; performance check on 100k rows incl. memory | Tune DuckDB queries now if slow |
+| **6** | Detection + basic matching | C2 finish, C3 (8 core detectors total), D1 (rules), C4, F4 issues explorer; G1 fixtures | **Milestone 2:** issue explorer functional; basic relationship candidates visible; detector unit tests on D3 manifests | Mid-point review: re-estimate remaining tasks |
+| **7** | Objective + planning | D2 finish (structured objective + deterministic task engine), D3, D4, D5, D6 start, F5 (recommendations) | Recommendations visible with evidence/risk/confidence; structured objective + per-dataset task expectation working | |
+| **8** | Approval centre | D6 finish, D7 (**review-all only, explicit selection**), F5 (plan review, previews, decisions), G2 finish | **Milestone 3:** user can review, preview and approve a valid plan; edits reset approvals; no auto-approval path exists | |
+| **9** | Execution + candidate creation | D8, F5 (results/history part), E1 start (schema/integrity/postcondition checks) | Execution produces `pending_validation` candidate with change set; originals + current version unchanged | Use staging + candidate transaction from the start; `execute_plan` max_attempts=1 |
+| **10** | Validation-before-publish + reporting | E1 finish (guards incl. `operation_scope_guard`, task checks), E2 (atomic activation/rejection + reconciliation), E3, F5 finish, G3 start | **Milestone 4:** candidate activates on pass; blocking failure → `rejected_validation` + `needs_attention` + export lock; HTML/JSON report generated | |
+| **11** | Exports, eval, tests | E4 (active-only exports), F6, G3 finish, G4 (security incl. Windows/BOM/Excel), G5, G6 first per-dataset evaluation run | Evaluation tables (offline FRR vs runtime validation) generated; e2e tests green; security tests green | If behind: cut F6 polish and G5 Playwright depth, not safety tests |
+| **12** | Hardening, demo, report | Bug fixes; demo script; README; traceability matrix; optional Docker Compose (P1-F20); thesis/demo writeup | **M1 gate / Milestone 5:** stable full-stack MVP demo; per-dataset results recorded; MVP checklist complete | Buffer week — no new features |
 
-**Cut-line if schedule slips** (decide at Week 10 checkpoint, in this order): defer Playwright depth (keep API-driven e2e) → defer Docker Compose → defer rules UI (keep API + seeded rules) → defer F7 polish → reduce design-spec scope of before/after view to summary table + changed cells. **Never cut:** approval enforcement, validation blocking, formula neutralisation, original immutability, determinism tests, false-repair measurement.
+**Cut-line if schedule slips** (decide at Week 10 checkpoint, in this order): defer optional Docker Compose → defer F6 polish (keep core reports/downloads) → defer rules UI (keep API + seeded rules) → reduce relationship candidate UI to simple list/table → defer Playwright depth (keep API-driven e2e). **Never cut:** validation-before-activation, approval enforcement/explicit selection/no auto-approval, input encoding/Excel policy, formula neutralisation, original immutability, determinism tests, offline false-repair measurement. (Note: the 148 h build already assumes the reduced ~8-route-group frontend, 8 detectors, basic matcher and review-all; if Week 6 re-estimate exceeds budget, reduce polish/optional features first, not these invariants.)
 
 ---
 
@@ -279,28 +279,33 @@ flowchart TD
     A3 --> A4["A4 auth"]
     A3 --> A6["A6 projects+authz"]
     A4 --> F1["F1 frontend shell"]
-    A5 --> B2["B2 upload validation"]
+    A5 --> B2["B2 upload validation + encoding + isolated probe"]
     A3 --> B1["B1 job queue+worker"]
     B2 --> B3["B3 raw snapshot import"]
     B3 --> C1["C1 profiler"]
+    A3 --> D2["D2 structured objective + deterministic task engine"]
+    C1 --> D2
     C1 --> C2["C2 deterministic detectors"]
     D1["D1 rules"] --> C3["C3 stat/rule detectors"]
+    D1 --> D5["D5 recommendation engine"]
     C2 --> C3
-    C2 --> D5["D5 recommendation engine"]
+    C2 --> D5
     C3 --> D5
     D3["D3 op registry"] --> D4["D4 preview"]
     D3 --> D5
     D5 --> D6["D6 plan builder"]
-    D6 --> D7["D7 approvals"]
+    D2 --> D6
+    D6 --> D7["D7 approvals (review-all, explicit selection)"]
     D4 --> D7
-    D7 --> D8["D8 executor"]
-    D8 --> E1["E1 validation checks"]
-    E1 --> E2["E2 publish+orchestration"]
+    D7 --> D8["D8 executor + pending_validation candidate"]
+    D8 --> E1["E1 runtime validation checks"]
+    E1 --> E2["E2 candidate validation → atomic activation/rejection"]
     E1 --> E3["E3 report builder"]
-    E3 --> E4["E4 exports/artifacts"]
-    E2 --> G3["G3 evaluation harness"]
+    E3 --> E4["E4 active-only exports/artifacts"]
+    E2 --> E4
+    E2 --> G3["G3 evaluation harness (runtime vs offline)"]
     E4 --> G3
-    G2["G2 datasets D3/D4"] --> G3
+    G2["G2 datasets D3/D4 per-dataset"] --> G3
     B3 --> B4["B4 dataset endpoints"]
     C1 --> C4["C4 basic matcher"]
     C4 --> D5
@@ -318,9 +323,9 @@ Numbers next to tasks are optional story points; the arrows are the mandatory or
 
 | # | Feature | Notes |
 |---|---|---|
-| P2-F01 | Full schema-matching scorer: header normalisation + token similarity + type compatibility + value overlap + pattern similarity + distribution distance; relationship classification (join / union / reference); score bands → confidence labels; explainable per-feature breakdown in UI | consistent with [09](./09_Data_Processing_Workflow.md) §5 |
+| P2-F01 | Full schema-matching scorer: header normalisation + token similarity + type compatibility + value overlap + pattern similarity + distribution distance; relationship classification (join / union / reference); score bands → five ordinal confidence labels; explainable per-feature breakdown in UI (Phase 1 basic matcher extended, not replaced) | consistent with [09](./09_Data_Processing_Workflow.md) §5 |
 | P2-F02 | Schema mapping review UI: side-by-side candidates, evidence, confirm/reject/edit; confirmed mappings feed cross-file plan ops |
-| P2-F03 | Detectors: `duplicate_entities`, `referential_integrity`, `record_conflict`, `unit_inconsistency`, `functional_dependency_violation` (candidate + rule-based) | [09](./09_Data_Processing_Workflow.md) §4 |
+| P2-F03 | Remaining 7 detectors: `duplicate_entities`, `unit_inconsistency`, `invalid_range`, `schema_violation`, `referential_integrity`, `record_conflict`, `functional_dependency_violation` (candidate + rule-based) | [09](./09_Data_Processing_Workflow.md) §4 |
 | P2-F04 | Entity resolution service: normalisation, blocking (exact key, token, phonetic, sorted neighbourhood), comparators (RapidFuzz, exact, numeric/date), Fellegi–Sunter-style weights or weighted scores, clustering (connected components / correlation clustering with review), optional Splink backend | [09](./09_Data_Processing_Workflow.md) §6 |
 | P2-F05 | Entity cluster review UI: approve/reject cluster, choose canonical row, never auto-merge; hard-negative warnings (shared attributes) | [08](./08_Frontend_Product_Design.md) §3 |
 | P2-F06 | Cross-file operations in registry: `align_and_concat`, `join_lookup`, `deduplicate_by_key`, `apply_entity_merge`, `convert_unit`, `drop_columns` (high risk, explicit approval) | [09](./09_Data_Processing_Workflow.md) §7.5 |
@@ -338,21 +343,21 @@ Numbers next to tasks are optional story points; the arrows are the mandatory or
 - `relationships` table already exists from Phase 1 (basic matcher) — full scorer extends it rather than replacing the contract.
 - Evaluation harness from Phase 1 must already produce per-type tables so Phase 2 metrics slot in.
 
-### 6.3 Technical tasks (indicative, ≈ 45–55 ideal days)
+### 6.3 Technical tasks (indicative, ≈ 190–240 h; ~232 h task sum)
 
-| ID | Task | Est. |
+| ID | Task | Est. (h) |
 |---|---|---|
-| P2-1 | Schema-matching feature extractor (DuckDB value overlap, pattern histograms, distribution distance) + scorer + calibration to confidence labels + tests | 5 |
-| P2-2 | Relationship API extensions + mapping review UI | 4 |
-| P2-3 | Cross-file detectors (referential, conflict, unit, FD) + tests on multi-file fixtures | 5 |
-| P2-4 | ER normalisation + blocking + comparators + scoring service + clustering + cluster persistence + tests on D4 hard negatives and public pairs | 8 |
-| P2-5 | Cluster review endpoints + UI (approve/reject/canonical selection, evidence view) | 4 |
-| P2-6 | Cross-file operations executor support (multi-dataset working copies, join/concat/merge semantics, change sets spanning datasets) + preconditions/postconditions | 7 |
-| P2-7 | Validation extensions: referential integrity checks, cross-dataset regression guards, entity-merge postconditions | 3 |
-| P2-8 | Recipes: schema signature, compatibility checker, apply flow, drift warnings, UI, tests (identical output checksum on compatible schema) | 5 |
-| P2-9 | Members/roles + authorization updates + tests | 3 |
-| P2-10 | Rich rules (unit conversion, derived metric) tied to registry ops/checks | 3 |
-| P2-11 | Phase 2 evaluation runs (Valentine, ER pairs, recipes, user study) + result tables | 5 |
+| P2-1 | Full schema-matching feature extractor (DuckDB value overlap, pattern histograms, distribution distance) + weighted scorer + calibration to five confidence labels + tests | 24 |
+| P2-2 | Relationship API extensions + mapping review UI | 20 |
+| P2-3 | Cross-file detectors (duplicate entities, referential, conflict, unit, invalid range, schema, FD) + tests on multi-file fixtures | 22 |
+| P2-4 | ER normalisation + blocking + comparators + scoring service + clustering + cluster persistence + tests on D4 hard negatives and public pairs | 34 |
+| P2-5 | Cluster review endpoints + UI (approve/reject/canonical selection, evidence view) | 18 |
+| P2-6 | Cross-file operations executor support (multi-dataset working copies, join/concat/merge semantics, change sets spanning datasets) + preconditions/postconditions | 32 |
+| P2-7 | Validation extensions: referential integrity checks, cross-dataset regression guards, entity-merge postconditions; Phase 2 `fill_missing` mean/median/mode strategies only if evaluated | 14 |
+| P2-8 | Recipes: schema signature, compatibility checker, apply flow, drift warnings, UI, tests (identical output checksum on compatible schema) | 22 |
+| P2-9 | Members/roles + authorization updates + tests | 14 |
+| P2-10 | Rich rules (unit conversion, derived metric) tied to registry ops/checks | 12 |
+| P2-11 | Phase 2 evaluation runs (D4 integrated tasks, Valentine, ER pairs, recipes, user study) + result tables | 20 |
 
 ### 6.4 Deliverables
 
@@ -395,32 +400,33 @@ Numbers next to tasks are optional story points; the arrows are the mandatory or
 |---|---|---|
 | P3-F01 | LLM adapter providers: `LocalProvider` (OpenAI-compatible local endpoint) and `HostedProvider` (one hosted API); prompt registry with versioned prompt IDs; budget enforcement; `llm_calls` accounting; payload inspector UI | Adapter interface and mock already exist from Phase 1 |
 | P3-F02 | `parse_objective` LLM task → structured objective record validated against schema; deterministic parser remains fallback and default | Show measurable improvement on objective-field accuracy vs deterministic parser on the task-spec suite |
-| P3-F03 | `suggest_plan` LLM planner: proposes operations only from the registry, with evidence references; suggestions become *recommendations*, never auto-approved; deterministic planner still runs and differences are shown | Compare task-answer correctness/FRR vs deterministic planner (A7); keep only if no safety regression |
+| P3-F03 | `suggest_plan` LLM planner: proposes operations only from the registry, with evidence references; suggestions become *recommendations*, never auto-approved; deterministic planner still runs and differences are shown. Any selective/auto-approval policy remains deferred and is only evaluated on labelled calibration data after Phase 2 review-all results; the MVP never ships auto-approval | Compare task-answer correctness/FRR vs deterministic planner (A7); keep only if no safety regression |
 | P3-F04 | `semantic_column_match` signal: embeddings or LLM similarity as one additional candidate feature for schema matching (still requires evidence + confirmation) | Improves candidate recall@k/F1 on Valentine/D4 without increasing wrong-confirmation risk |
 | P3-F05 | `suggest_rules` + `explain_summary` (narrative from report JSON, numbers only from verified report; LLM never computes values) | Narrative checked for numeric fidelity against ReportJSON; clearly labelled "AI-generated summary" |
 | P3-F06 | RAG knowledge base: document upload (glossary, SOP, data dictionary), chunking, lexical FTS5 + local embedding hybrid retrieval, versioned rules with `source_citation`; retrieved passages cited in recommendations; retrieval debug view | Only after structured `rules` show their limits; measure A1 (rules/RAG on vs off) on unsupported-repair rate and repair precision |
 | P3-F07 | `impute_model` operation (statistical/ML imputation e.g., iterative/regression with uncertainty flag, always high risk + approval, capped scope) | Only if validation supports drift guards reliably; never for identifiers/dates |
 | P3-F08 | Orchestration re-evaluation: if workflow gains > 3 conditional branches, multi-step LLM tool loops, or durable replay requirements, adopt LangGraph (ADR-003 trigger) with checkpointer; otherwise keep DB state machine | Decision recorded as ADR update |
-| P3-F09 | Evaluation: ablations A1, A7; LLM cost/latency tables; calibration of confidence labels; security prompt-injection suite expanded | [11](./11_Datasets_and_Evaluation.md) §12 |
+| P3-F09 | Evaluation: ablations A1, A7; LLM cost/latency tables; calibration of confidence labels; auto-approval policy evaluation only if labelled calibration supports it (never for deletes/merges/identifier-date imputation/unit conversion/ambiguous dates); security prompt-injection suite expanded | [11](./11_Datasets_and_Evaluation.md) §12 |
 
 ### 7.2 Dependencies
 
-- Phase 2 gate **M2**; Phase 1 LLM adapter interface, privacy tests (payload inspector/context card), and `llm_calls` table.
+- Phase 2 gate **M2**; Phase 1 LLM adapter interface, privacy tests (payload inspector/value-free context card), and `llm_calls` table.
 - Decision from M2 evaluation: if structured rules already achieve the target on unsupported-repair rate, RAG scope is reduced to document-grounded rule authoring assistance only.
+- No LLM feature is allowed to send raw cell values or sample rows; any exploratory sample-value baselines remain synthetic-only and isolated.
 
-### 7.3 Technical tasks (indicative, ≈ 35–45 ideal days, partly optional)
+### 7.3 Technical tasks (indicative, ≈ 110–150 h; ~134 h task sum, partly optional)
 
-| ID | Task | Est. |
+| ID | Task | Est. (h) |
 |---|---|---|
-| P3-1 | Provider implementations + prompt registry + budgets + caching + inspector UI + privacy tests | 5 |
-| P3-2 | `parse_objective` + `suggest_plan` tasks with strict schema validation, ID whitelisting, fallback, diff-vs-deterministic UI | 6 |
-| P3-3 | `semantic_column_match` feature (local embeddings preferred; store vectors as BLOBs) + evaluation | 5 |
-| P3-4 | `explain_summary` with numeric fidelity check + label | 3 |
-| P3-5 | RAG ingestion (document upload, chunking, FTS5, embedding rows), hybrid retriever, citation verification, retrieval debug UI, `knowledge_documents`/`knowledge_chunks` | 8 |
-| P3-6 | Rules-from-documents authoring flow (LLM proposes rule JSON → user confirms → stored in `rules` with citation) | 3 |
-| P3-7 | `impute_model` op + validation support (optional/cut if evidence weak) | 5 |
-| P3-8 | Orchestration review + LangGraph spike (timeboxed) → ADR update | 3 |
-| P3-9 | Phase 3 evaluation + security suite expansion | 4 |
+| P3-1 | Provider implementations + prompt registry + budgets + caching + inspector UI + value-free privacy tests | 18 |
+| P3-2 | `parse_objective` + `suggest_plan` tasks with strict schema validation, ID whitelisting, fallback, diff-vs-deterministic UI | 20 |
+| P3-3 | `semantic_column_match` feature (local embeddings preferred on value-free summaries; store vectors as BLOBs) + evaluation | 16 |
+| P3-4 | `explain_summary` with numeric fidelity check + label | 10 |
+| P3-5 | RAG ingestion (document upload, chunking, FTS5, embedding rows), hybrid retriever, citation verification, retrieval debug UI, `knowledge_documents`/`knowledge_chunks` | 24 |
+| P3-6 | Rules-from-documents authoring flow (LLM proposes rule JSON → user confirms → stored in `rules` with citation) | 10 |
+| P3-7 | `impute_model` op + validation support (optional/cut if evidence weak) | 14 |
+| P3-8 | Orchestration review + LangGraph spike (timeboxed) → ADR update | 10 |
+| P3-9 | Phase 3 evaluation + security suite expansion (incl. calibration/auto-approval policy analysis if supported) | 12 |
 
 ### 7.4 Deliverables
 
@@ -479,21 +485,21 @@ Numbers next to tasks are optional story points; the arrows are the mandatory or
 - Phases 1–2 complete and stable (Phase 3 not strictly required for Phase 4; MCP/queue work is independent of LLM features).
 - Repository/CI/CD access for registry/image builds; hosting environment for Postgres/Redis/S3-compatible storage (can be local Docker for demonstration).
 
-### 8.3 Technical tasks (indicative, ≈ 45–55 ideal days)
+### 8.3 Technical tasks (indicative, ≈ 190–240 h; ~234 h task sum)
 
-| ID | Task | Est. |
+| ID | Task | Est. (h) |
 |---|---|---|
-| P4-1 | Postgres CI service + adapter tests; JSONB/FTS notes; dual-dialect migration tests | 5 |
-| P4-2 | S3 blob adapter + tests (local MinIO in CI) | 4 |
-| P4-3 | Redis queue adapter + multi-worker tests (idempotency, lease semantics under concurrency) | 5 |
-| P4-4 | Dockerfiles + Compose + deployment docs | 4 |
-| P4-5 | MCP read-only connector framework + one concrete connector end-to-end (e.g., S3-compatible or Google Sheets read) with sampling + audit | 8 |
-| P4-6 | Controlled export-to-new-destination flow with approval + dry-run manifest | 4 |
-| P4-7 | Monitoring metrics endpoint/dashboard + alert rules + scheduled jobs (re-profile, drift check) | 6 |
-| P4-8 | Retention/admin/governance controls + audit export | 4 |
-| P4-9 | Parquet/JSONL ingestion + large-file benchmark + Polars evaluation | 5 |
-| P4-10 | Downstream ML utility + calibration study (optional research) | 6 |
-| P4-11 | Load testing + runbooks + SLO documentation | 4 |
+| P4-1 | Postgres CI service + adapter tests; JSONB/FTS notes; dual-dialect migration tests | 24 |
+| P4-2 | S3 blob adapter + tests (local MinIO in CI) | 18 |
+| P4-3 | Redis queue adapter + multi-worker tests (idempotency, lease semantics, canonical job schema under concurrency) | 24 |
+| P4-4 | Dockerfiles + Compose + deployment docs | 18 |
+| P4-5 | MCP read-only connector framework + one concrete connector end-to-end (e.g., S3-compatible or Google Sheets read) with sampling + audit | 34 |
+| P4-6 | Controlled export-to-new-destination flow with approval + dry-run manifest | 18 |
+| P4-7 | Monitoring metrics endpoint/dashboard + alert rules + scheduled jobs (re-profile, drift check) | 24 |
+| P4-8 | Retention/admin/governance controls + audit export | 16 |
+| P4-9 | Parquet/JSONL ingestion + large-file benchmark + Polars evaluation | 20 |
+| P4-10 | Downstream ML utility + calibration study (optional research) | 22 |
+| P4-11 | Load testing + runbooks + SLO documentation | 16 |
 
 ### 8.4 Deliverables
 
@@ -530,18 +536,20 @@ Numbers next to tasks are optional story points; the arrows are the mandatory or
 
 | # | Acceptance item | Evidence (test / artifact) |
 |---|---|---|
-| 1 | User can create a project and upload multiple CSV/XLSX files | E2E F5 + API test for `POST /projects`, `POST /files`, `POST /import` |
+| 1 | User can create a project and upload multiple CSV/XLSX files asynchronously | E2E F3 + API test for `POST /projects`, `POST /files`, `POST /import` → `202 {job_id}` |
 | 2 | Original files preserved with stable identifiers and checksums | `source_files.sha256`; test "original checksum unchanged after full run" |
 | 3 | Profiles show schema, row counts, nulls, duplicates and basic numeric/date statistics | Golden-file profile tests + UI screenshot |
-| 4 | Issue records point to the affected dataset, column and row(s) | Detector tests + `GET /issues/{id}/affected-rows` test |
-| 5 | Schema mappings presented as candidates and can be confirmed or rejected | Phase 1 basic matcher test + relationship decision test (if matcher cut, "empty list" contract and Phase 2 flag documented — checklist item requires basic candidates, so **do not cut C4**) |
-| 6 | Natural-language request results in a typed plan using only supported operations | Objective parser test; plan schema validation test; unknown op rejected 422 |
-| 7 | Approval decisions recorded and enforced by backend | Approval/state tests; execute-with-pending → 409 |
-| 8 | Execution runs on a copy and writes a new dataset version | Executor tests; original version row unchanged; new version row + checksum |
-| 9 | Critical validation failures block final publication | Harmful-plan injection tests; export gate tests; report still downloadable |
-| 10 | User can download cleaned output, report, recipe and audit details | Export tests incl. formula neutralisation; artifact permission tests |
-| 11 | Test suite covers parser errors, ambiguous dates, duplicates, false-merge cases, failed validations and rollback | G1, G4, G5 test reports (false-merge cases: exact-duplicate false positives + Phase 2 hard-negative fixtures reserved; Phase 1 covers duplicate-row false positives and "ambiguous date not repaired") |
-| 12 | Demonstration reports measured metrics, including false-repair rate, not unsupported accuracy claims | G6 generated results tables |
+| 4 | Issue records point to the affected dataset, column and row(s), covering 8 core detector types | Detector tests + `GET /issues/{id}/affected-rows` test |
+| 5 | Schema mappings presented as candidates (basic matcher: name similarity, type compatibility, value overlap) and independently confirmed/rejected | Phase 1 basic matcher test + separate relationship decision test (do not cut C4) |
+| 6 | Structured objective (form or limited predefined NL template) results in a typed deterministic plan using only supported operations; unsupported/ambiguous items are surfaced | Structured objective validation tests; deterministic task-execution engine tests; unknown op rejected 422 |
+| 7 | Review-all approval decisions recorded and enforced by backend; no auto-approval exists; execution requires explicitly selected approved operations with no pending op | Approval/state tests; execute without explicit `operation_ids` → 422; pending/unselected/unapproved → 409 |
+| 8 | Execution runs on a copy and creates a candidate dataset version (`pending_validation`), leaving current version and original untouched | Executor tests; original version row unchanged; candidate version row + checksum; current pointer unchanged until validation |
+| 9 | Independent runtime validation gates activation: critical failure → candidate `rejected_validation` (infra → `failed`), prior active unchanged, run `needs_attention`, exports locked; pass atomically switches candidate→`active` (prior→`superseded`) | Harmful-plan injection tests; activation/block tests; export gate tests; validation JSON still viewable |
+| 10 | User can download cleaned output, report, recipe and audit details — cleaned data only from `active` validated versions | Export tests incl. formula neutralisation; artifact permission tests; candidate export refused |
+| 11 | Test suite covers parser/encoding errors (UTF-16/BOM/CP1252), Excel format/formula policy, parser timeout isolation, ambiguous dates, duplicates, failed validations and rollback; offline FRR/repair metrics computed vs manifests | G1, G4, G5 test reports; per-dataset task scoring in G3/G6 |
+| 12 | Demonstration reports measured per-dataset metrics, including offline false-repair rate and runtime validation block rate, not unsupported accuracy claims | G6 generated results tables |
+
+*Scope note:* items 1, 5 and 8 refer to multi-file upload and per-dataset cleaning in Phase 1; integrated cross-file tables/analysis are Phase 2 and are not part of M1 acceptance.
 
 ---
 
@@ -558,14 +566,14 @@ A task/PR is done when: implemented behind its contract; unit/integration tests 
 | FR-01 | A6, F2 | API tests + E2E project lifecycle |
 | FR-02 | B2, B3, B4, F3 | Fixture matrix tests (valid/invalid uploads) + UI test |
 | FR-03 | C1, F4 | Golden profile tests |
-| FR-04 | C2, C3, F4 | Golden fixtures per detector + D3 manifest scoring |
-| FR-05 | C4, F4 | Matcher unit tests + D4 mapping fixtures |
-| FR-06 | D2, P1-F18 (stub) | Objective parser tests; LLM-disabled fallback test |
+| FR-04 | C2, C3, F4 | Golden fixtures per detector (8 core) + D3 manifest scoring |
+| FR-05 | C4, F4 | Basic matcher unit tests + D4 candidate fixtures; separate relationship decision tests |
+| FR-06 | D2, P1-F18 (stub) | Structured objective validation tests; deterministic task-execution engine tests; LLM-disabled fallback test; value-free context card contract test |
 | FR-07 | D1, D5 | Rules CRUD tests; recommendation evidence contains rule ids |
-| FR-08 | D3, D4, D5, D6, F5 | Plan validation tests; preview tests; UI review test |
-| FR-09 | D7, F5 | Server-side enforcement tests (409 without approval; auto-approval policy tests) |
-| FR-10 | D8 | Executor tests; checksum invariant tests |
-| FR-11 | E1, E2, E4 | Validation catalogue tests; harmful-plan injection; export lock tests |
-| FR-12 | E3, E4, F7 | Export tests (CSV injection, XLSX text cells, checksums, permissions) |
-| FR-13 | B4, E2 | Rollback test; version lineage test |
-| FR-14 | A6, B1, C2–E4 audit calls | Audit presence tests; history endpoint tests |
+| FR-08 | D2, D3, D4, D5, D6, F5 | Plan validation tests; preview tests; review-all UI test |
+| FR-09 | D7, F5 | Server-side enforcement tests (409 without explicit selected approved ops; no auto-approval path/state; relationship decision separation; edit resets pending) |
+| FR-10 | D8 | Executor tests; candidate `pending_validation`; checksum/prior-active invariants; `execute_plan` max_attempts=1 |
+| FR-11 | E1, E2, E4 | Runtime validation catalogue tests; harmful-plan injection; candidate rejection/activation + export lock tests; offline metrics separated in G3 |
+| FR-12 | E3, E4, F6 | Export tests (CSV injection, XLSX text cells, checksums, permissions, active-only) |
+| FR-13 | B4, E2 | Rollback test; version lineage/status lifecycle test |
+| FR-14 | A6, B1, C2–E4 audit calls | Audit presence tests; history endpoint tests; job schema/reconciliation tests |

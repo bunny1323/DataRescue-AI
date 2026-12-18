@@ -18,7 +18,7 @@ Each technology is judged on: **fit for the job**, **student-team learning cost*
 | Styling / UI | **Tailwind CSS** (+ small Radix/shadcn-style primitives) | — | MUI, Chakra, Ant Design |
 | Client data layer | **TanStack Query**; **TanStack Table**; **Recharts** | — | SWR, Redux Toolkit, AG Grid |
 | API typing | **openapi-typescript** generated client from FastAPI OpenAPI | — | hand-written types, tRPC |
-| Backend | **Python 3.12+ (3.11+ minimum), FastAPI, Uvicorn, Pydantic v2** | — | Flask, Django, Litestar |
+| Backend | **Python 3.12+** (standardized baseline), **FastAPI, Uvicorn, Pydantic v2** | — | Flask, Django, Litestar |
 | ORM / migrations | **SQLAlchemy 2 + Alembic** | — | SQLModel, raw SQL |
 | Relational DB | **SQLite (WAL)** | **PostgreSQL** | DuckDB as app DB (no) |
 | Data processing | **pandas + NumPy**; **DuckDB**; **PyArrow** | Polars if benchmarks demand | Polars-first, Spark |
@@ -93,7 +93,7 @@ Each technology is judged on: **fit for the job**, **student-team learning cost*
 - **Why suitable.** Works identically on SQLite and PostgreSQL; Alembic migrations make the SQLite→PostgreSQL path realistic; repository pattern isolates SQL.
 - **Alternatives.** SQLModel (nice but thinner), raw SQL with a tiny query builder, Django ORM.
 - **Advantages.** One model layer for both databases; good testing support.
-- **Disadvantages.** JSON columns behave differently (SQLite TEXT vs PostgreSQL JSONB) — *rule:* store JSON as text via `JSON` type, query inside JSON only via PostgreSQL later; use app-generated UUIDs (UUIDv7 strings).
+- **Disadvantages.** JSON columns behave differently (SQLite TEXT vs PostgreSQL JSONB) — *rule:* store JSON as text via `JSON` type, query inside JSON only via PostgreSQL later; use app-generated **UUIDv4** strings (`uuid.uuid4()`); do not rely on sortable/time-ordered UUIDs.
 - **Verdict.** **MVP.**
 
 ### 3.3 Authentication libraries
@@ -127,16 +127,22 @@ Each technology is judged on: **fit for the job**, **student-team learning cost*
 
 ### 4.3 Excel handling: openpyxl (+ optional python-calamine)
 
-- **Purpose.** Sheet enumeration + metadata (names, dimensions, hidden state), controlled cell reading when needed, writing formatted XLSX exports.
+- **Purpose.** Sheet enumeration + metadata (names, dimensions, hidden state), controlled cell reading, writing formatted XLSX exports.
 - **Why suitable.** Pure-Python, MIT, reliable for `.xlsx`; can open read-only/write-only to limit memory.
-- **Limitations.** Slow on big sheets; does not read legacy `.xls`; must enforce zip/size limits (see 10 §3).
-- **Alternatives.** DuckDB `excel` extension (fast read; limited to rectangular range inference; no formatting); python-calamine (fast Rust reader; verify licence/version) — optional accelerator; xlrd (legacy `.xls` only — not supported in MVP).
-- **Verdict.** **MVP:** openpyxl for sheet listing/export, DuckDB or pandas/openpyxl for reading depending on benchmark.
+- **Verified policy — underlying values + observed format metadata:**
+  1. Read cell values (never display-formatted strings, never evaluate formulas) using a deterministic raw-first conversion: datetime → ISO-8601, date → `YYYY-MM-DD`, numbers → shortest round-trip decimal string, boolean → `true`/`false`. Formula cells are read from cached values only; if a formula has no cached value, store `null`/empty and record an ingestion warning count.
+  2. Store **cell values** and **column/ingestion metadata** separately: per column record observed Excel number-format codes and counts (e.g., `00000`, `yyyy-mm-dd`, `#,##0.00`) plus per-sheet warning counts for uncached formulas/hidden sheets/date-system settings. Formatting is evidence metadata, not applied to stored strings.
+  3. **Documented behavior:** a numeric cell formatted `00000` whose underlying value is `0` is stored as `"0"` (leading zeros are display formatting and are recorded in metadata, not silently reconstructed); a text cell `"00000"` is preserved exactly. A numeric serial formatted as a date is converted to an ISO date string using Excel's date system, and its observed format is recorded. Display scaling/custom formats/locale rendering are not applied.
+  4. **Limitations:** no macro evaluation (`.xlsx` only; macros/legacy formats rejected), no formula recalculation, formatting metadata is not interpreted for repair in Phase 1 (Phase 2 may add typed conversion), and openpyxl may report approximate dimensions for formatted empty cells (true limits enforced on import).
+- **Alternatives.** DuckDB `excel` extension (fast read for some workloads; no formatting metadata, limited range inference; must use `all_varchar` where used); python-calamine (fast Rust reader; verify licence/version) optional accelerator; xlrd (legacy `.xls` only — not supported in MVP).
+- **Verdict.** **MVP:** openpyxl for value+format metadata reading, sheet listing and export. At implementation start include tests for: leading-zero ID (`00000` format), formatted dates, numeric formats, cached formula values, and uncached formula → empty + warning.
 
-### 4.4 Encoding and delimiter detection
+### 4.4 Encoding, delimiter detection and parser isolation
 
-- **charset-normalizer** for encoding detection (pure Python, maintained, better than chardet's historical accuracy); fallback to `utf-8-sig`, then `cp1252`/`latin-1`; always show detection result and allow user override before import.
+- **Encoding detection order:** inspect BOM first (`UTF-8 BOM`/`utf-8-sig`, `UTF-16LE`, `UTF-16BE`), then `charset-normalizer` on the sample, then bounded fallbacks (`utf-8-sig` → `utf-8` → `cp1252`), each validated by decoding the sample. **Detect/decode before any binary/NUL rejection** so legitimate UTF-16LE/BE CSV/TSV with NUL bytes is decoded as text rather than rejected. Only if decoding/validation fails or content signatures indicate a binary/zip/PDF/office container is it rejected. Record selected encoding/confidence/BOM and allow user override before import. Minimum tests: UTF-8, UTF-8 BOM, UTF-16LE, UTF-16BE, Windows-1252.
 - **Delimiter detection:** own heuristic scorer (counts of candidate delimiters `, ; \t |` per line consistency on a 50-row sample + `csv.Sniffer` as a hint), not Sniffer alone.
+- **Parser/probe timeout (P0):** run CSV/XLSX probing/parsing in an **isolated child process** (spawned via `multiprocessing` with `spawn` start method for Windows compatibility) and enforce a **120 s parent-side timeout**; on expiry kill/reap the child and reject/quarantine the job/file with a clear error. Do **not** wrap synchronous parse code in `asyncio.wait_for` (the event loop cannot interrupt blocking CPU work). The worker records failure and cleans staging; `execute_plan` is not retried.
+- **Regex safety:** **no arbitrary user-supplied regex in the MVP.** Built-in validation patterns (email/phone/URL/identifier/format checks) are fixed, reviewed constants with bounded input lengths and safe constructs; user rules use dictionaries/ranges/typed predicates, not custom regex. Phase 2 may add a restricted safe subset or the timeout-capable `regex` module executed with explicit timeout bounds (isolated where needed), only after tests.
 
 ### 4.5 Validation: Pandera + custom checks
 
@@ -160,15 +166,16 @@ Each technology is judged on: **fit for the job**, **student-team learning cost*
 ### 5.1 LLM access — thin provider adapter (recommended)
 
 - **Interface:** `LlmProvider.complete_structured(task_name, context, schema, options) -> validated model | abstain`; `complete_text(task_name, context, options) -> str`. Providers: `DisabledProvider` (default), `MockProvider` (tests), `LocalProvider` (Ollama/llama.cpp/Transformers), `HostedProvider` (OpenAI-compatible chat completions with JSON Schema response format; adapters for other vendors).
-- **Why in-house adapter instead of LangChain:** we need exactly two call shapes (structured JSON, short text) with redaction, budgeting, prompt versioning and logging. LangChain adds abstraction and version churn without solving a problem we have. A ~200-line adapter is testable and model-independent.
+- **Why in-house adapter instead of LangChain:** we need exactly two call shapes (structured JSON, short text) with **value-free context serialization**, budgeting, prompt versioning and logging. LangChain adds abstraction and version churn without solving a problem we have. A ~200-line adapter is testable and model-independent.
+- **Privacy rule for every provider (external and local):** the only dataset-derived payload is the allowlisted **context card** (schema/aliases, inferred types, aggregate stats, null percentages, parse/format pattern summaries, issue counts, relationship evidence, approved structured rules). **Never raw cell values, sample rows, or free-text cell content.** User-authored objective/rule text is allowed only because the user wrote it, is shown in the payload inspector and warned as possible PII. There is no raw-value opt-in setting. Experimental baselines that send sample values are permitted only on synthetic datasets in separately isolated experiments, never in the product runtime.
 - **Structured output handling:** request JSON Schema when supported; otherwise strict parsing; Pydantic validation; **max 2 repair retries**; on failure → deterministic fallback + `llm_calls.status='rejected'`.
 - **Alternatives:** LiteLLM proxy (multi-provider gateway — can be added later if many providers are needed); Instructor (structured output helper — optional); LangChain/LlamaIndex (not adopted for core).
 - **Verdict.** **MVP:** adapter + Disabled/Mock only (so the product is complete without keys). **Phase 3:** Local/Hosted providers, budget & redaction hardening.
 
 ### 5.2 Sentence-Transformers (optional, Phase 2/3)
 
-- **Purpose.** Embedding column name+sample signatures for schema matching; optional entity/name blocking; RAG chunks.
-- **Why deferred.** Deterministic signals (names, types, value overlap) already cover most matching on our bundle; a local model adds ~hundreds of MB download and slow CPU inference; hosted embeddings raise privacy/cost questions.
+- **Purpose.** Embedding column schema/signature derived from **name + type + aggregate/pattern summaries (no sample values)** for schema matching; optional entity/name blocking; RAG chunks.
+- **Why deferred.** Deterministic signals (names, types, value overlap computed locally) already cover most matching on our bundle; a local model adds ~hundreds of MB download and slow CPU inference; hosted embeddings raise privacy/cost questions. Embedding providers obey the same value-free input rule as LLM providers.
 - **When justified:** evaluation shows schema-matching recall plateau without semantics, or RAG (Phase 3) is implemented. Prefer small local models (e.g., MiniLM-class) — verify licence and size at adoption.
 - **Alternatives:** hosted embedding APIs (privacy/cost), TF-IDF char n-grams (already used, cheap).
 
@@ -195,9 +202,9 @@ Each technology is judged on: **fit for the job**, **student-team learning cost*
 
 ### 6.1 SQLite (MVP) → PostgreSQL (production)
 
-- **SQLite** zero-ops, file-based, WAL mode, good for single-user/small-team. Limits: single writer (fine with one worker), weak concurrency, JSON/text types, partial indexing caveats.
+- **SQLite** zero-ops, file-based, WAL mode, good for single-user/small-team. Limits: single writer (fine with one worker), weak concurrency, JSON/text types, partial indexing caveats. **Windows notes:** keep temp files on the same volume for `os.replace`, close connections cleanly (WAL), use `sqlite3` backup API rather than copying a live DB, test busy-timeout/locked retry on Windows CI.
 - **PostgreSQL** for multi-user, concurrent workers, `SKIP LOCKED` queue, JSONB, pgvector option.
-- **Compatibility rules:** app-generated UUIDv7 ids (TEXT in SQLite / UUID in PG); ISO timestamps in UTC; enums stored as TEXT + CHECK; no PG-only SQL in repositories until the switch; migrations via Alembic; boolean as INTEGER in SQLite handled by SQLAlchemy.
+- **Compatibility rules:** app-generated **UUIDv4** ids (`uuid.uuid4()`; TEXT in SQLite / UUID in PG; no sortability assumption); ISO timestamps in UTC; enums stored as TEXT + CHECK; no PG-only SQL in repositories until the switch; migrations via Alembic; boolean as INTEGER in SQLite handled by SQLAlchemy.
 - **Verdict.** ADR-010.
 
 ### 6.2 Local blob store → S3-compatible object storage
@@ -206,7 +213,7 @@ Each technology is judged on: **fit for the job**, **student-team learning cost*
 
 ### 6.3 Job queue: DB-backed → Redis + RQ
 
-- **MVP:** `jobs` table queue, lease + heartbeat, single worker process. Zero extra infrastructure, jobs survive restarts, visible in DB for UI.
+- **MVP:** `jobs` table queue (fields `status`, `priority`, `available_at`, `locked_by`, `lease_expires_at`, `heartbeat_at`, `timeout_seconds`, `attempt`, `max_attempts`, `payload_json`, `result_json`, `error_json`; statuses `queued|running|succeeded|failed|cancelled|dead`), lease + heartbeat, single worker process. `execute_plan` uses `max_attempts=1` and is never auto-retried; analysis/validation/report jobs use bounded retries (`max_attempts=2`). Zero extra infrastructure, jobs survive restarts, visible in DB for UI.
 - **Later:** Redis + RQ (simple Python queue with retries; lighter learning curve than Celery) when concurrency or multi-user demands it. Celery is capable but heavier than needed; Temporal/Airflow/Prefect are overkill for this project.
 - **Verdict.** Keep the `JobQueue` interface identical across both.
 
@@ -233,7 +240,7 @@ Rationale in [05](./05_AI_and_Agent_Architecture.md) §7 and ADR-008: knowledge 
 |---|---|---|
 | pytest, pytest-cov | Unit/integration tests, coverage | Yes |
 | httpx / FastAPI TestClient | API tests, auth boundary tests | Yes |
-| Fixture corpus | Small malformed/encoded/edge-case CSV+XLSX files | Yes |
+| Fixture corpus | Small malformed/encoded/edge-case CSV+XLSX files, incl. UTF-8, UTF-8 BOM, UTF-16LE, UTF-16BE, Windows-1252; XLSX with `00000` format, formatted dates, numeric formats, cached/uncached formulas; parser timeout triggers isolated child kill; fixed regex tests | Yes |
 | Golden files | Profile JSON and issue lists for fixed fixtures | Yes |
 | Playwright | E2E: upload → run → approve → execute → validate → download | Late Phase 1 |
 | ruff (+ formatter) | Lint/format Python | Yes |
@@ -277,5 +284,5 @@ Rationale in [05](./05_AI_and_Agent_Architecture.md) §7 and ADR-008: knowledge 
 ## 11. Version pinning policy
 
 - Pin exact versions in `requirements.txt`/lockfile and `package.json` lockfile at implementation start; do not trust version numbers from memory (knowledge cutoffs vary; verify current stable on PyPI/npm).
-- Verify Python 3.12 compatibility of every dependency at setup; document chosen versions in `documentation/` or `README` at that time.
+- Verify **Python 3.12+** compatibility of every dependency at setup; document chosen versions in `documentation/` or `README` at that time. Use application-generated UUIDv4 identifiers throughout.
 - Renovate/Dependabot optional after Phase 1; monthly dependency review during major project.

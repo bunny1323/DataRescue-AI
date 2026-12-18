@@ -10,11 +10,11 @@
 
 A multi-agent LLM architecture is beneficial when a task has **open-ended, branching decisions** that need semantic judgement and tool use across unknown steps. DataRescue AI's core work has the opposite character: profiling, constraint checking, statistics, deterministic transformations and validation are **closed, mathematical operations** where LLMs are slower, costlier, non-deterministic and error-prone. The only genuinely semantic subtasks are:
 
-1. interpreting a plain-language objective into a structured goal;
+1. interpreting an objective into a structured goal (Phase 1 uses a structured objective form plus limited predefined natural-language templates; free-form LLM parsing is Phase 3);
 2. proposing semantic matches (column meanings, category aliases, rules) when deterministic evidence is ambiguous;
 3. explaining findings in natural language.
 
-Using an LLM for anything else would reduce reliability and make the safety story harder. Therefore the architecture is **hybrid**: a deterministic orchestrator with deterministic workers, and a small number of bounded, optional LLM "agents" that produce typed proposals which are validated and never executed directly.
+Using an LLM for anything else would reduce reliability and make the safety story harder. Therefore the architecture is **hybrid**: a deterministic orchestrator with deterministic workers, and a small number of bounded, optional LLM tasks (five in Phase 3) that produce typed proposals which are validated and never executed directly. **No raw cell values, sample rows or free-text cell content are ever sent to any external or local LLM.**
 
 ## 2. Three candidate architectures compared
 
@@ -25,11 +25,11 @@ Using an LLM for anything else would reduce reliability and make the safety stor
 | Safety | Strong (no generation) | Weak: prompt injection, code/SQL generation, tool misuse | Strong: typed outputs, registry execution, validation |
 | Performance | Fast | Slow (multiple calls per run) | Fast by default; LLM calls only when enabled |
 | Cost | Zero | High and variable (per-run, per-retry) | Zero by default; budgeted optional calls |
-| Task interpretation quality | Limited: keyword/rule parsing; user selects from options | Good | Good: optional LLM objective parser with deterministic schema |
+| Task interpretation quality | Limited: structured form + keyword/predefined templates; user selects options | Good | Good: Phase 1 structured form + limited predefined templates; optional Phase 3 LLM objective parser with schema validation |
 | Semantic matching (odd column/category names) | Weak | Good | Good with LLM/embeddings as *signals* (Phase 3) |
-| Maintainability | High | Low–medium: prompts, graphs, versions | High: small LLM surface (2–3 functions) |
+| Maintainability | High | Low–medium: prompts, graphs, versions | High: small LLM surface (five bounded tasks across 3 areas) |
 | Testability | Easy | Hard (non-deterministic paths) | Easy with `MockProvider` and golden tests |
-| Fits 12-week B.Tech MVP | Yes | No | Yes (LLM adapter stubbed in MVP, enabled in Phase 3) |
+| Fits 12-week B.Tech MVP | Yes | No | Yes (`Disabled`/`Mock` LLM adapter only in MVP; real providers in Phase 3) |
 
 **Recommendation: C.** It satisfies the product objectives (AI-assisted understanding where it matters) while keeping the trust properties (determinism, validation, no arbitrary execution). Architecture A alone would under-deliver on objective "intelligent/context-aware"; B alone is infeasible and unsafe for this team and scope.
 
@@ -58,7 +58,7 @@ Implementation form: job `profile_dataset`. It is not an "agent" and has no LLM 
 
 | Aspect | Specification |
 |---|---|
-| Responsibility | Run the detector suite over profiles/versions and emit issue records with evidence and affected-row samples |
+| Responsibility | Run the detector suite over profiles/versions and emit issue records with evidence and affected-row references/samples. Phase 1 implements 8 core detectors of the 15-type taxonomy; Phase 2 adds the remaining 7 |
 | Input | Dataset version(s), profile, project rules (`rules` table), parameters |
 | Output | `issues` rows (`issue_type`, severity, `detector_id`, `evidence_json`, `affected_count`, sample row ids) |
 | Internal processing | One module per issue family; parameterized detectors registered in a registry; results fingerprinted for idempotent re-runs |
@@ -69,20 +69,20 @@ Implementation form: job `profile_dataset`. It is not an "agent" and has no LLM 
 | Failure scenarios | False positives on legitimate rare values; sentinel tokens misclassified as null; timeouts on wide tables; candidate FD mining produces spurious dependencies |
 | Validation requirements | Golden fixtures per issue type with expected counts; unit tests on thresholds; every issue must carry evidence and sample row ids that exist; detector versions recorded |
 
-### 3.3 Schema Matching Agent → **Matching Service (deterministic features; optional embeddings/LLM signals)**
+### 3.3 Schema Matching Agent → **Matching Service (Phase 1: basic explainable matcher; Phase 2: full weighted scorer; optional Phase 3 embeddings/LLM signals)**
 
 | Aspect | Specification |
 |---|---|
 | Responsibility | For columns across datasets, produce candidate correspondences and join relationships with evidence and a confidence label |
-| Input | Dataset profiles, schemas, value sketches (exact/sampled value sets), domain dictionary/rules |
-| Output | `relationships` rows: left/right column, relation type (`same_concept`, `join_key`, `alias`), numeric score, `confidence_label`, `evidence_json` (per-feature values) |
-| Internal processing | Label normalisation → feature extraction → type-compatibility gating → weighted scorer → threshold bands → relationship classification (join key requires value containment + uniqueness on the candidate PK side) |
-| Algorithms/models | String similarity (token/char n-gram TF-IDF cosine, RapidFuzz token-set), value-overlap (Jaccard/containment), pattern classes, distribution distance (KS/Wasserstein), optional sentence embeddings (Phase 3), optional LLM semantic suggestion for low-evidence pairs (Phase 3, as a feature only) |
-| LLM necessary? | **No** for the core; **useful-optional** for opaque names/codes where deterministic evidence is weak |
+| Input | Dataset profiles and schemas, basic value-overlap/containment sketches computed locally (Phase 1: normalised names, type compatibility, overlap/containment on key-like columns; Phase 2 adds pattern/distribution features), domain dictionary/rules |
+| Output | `relationships` rows: left/right column, relation type (`same_concept`, `join_key`, `alias`), numeric score, `confidence_label` (one of five ordinal labels), `evidence_json` (per-feature values), and a separate relationship `decision` (`candidate`/`approved`/`rejected`/`edited`) |
+| Internal processing | Phase 1 basic matcher: label normalisation → type compatibility gate → name similarity → value-overlap/containment heuristic (key-like columns) → threshold bands. Phase 2 full scorer: adds pattern classes, distribution distance and a weighted multi-signal model with evaluation-tuned thresholds; human confirmation required either way |
+| Algorithms/models | String similarity (normalised names, token overlap), value-overlap (Jaccard/containment) computed locally; Phase 2 adds TF-IDF n-gram cosine, RapidFuzz token-set, pattern classes, distribution distance (KS/Wasserstein); optional sentence embeddings / LLM semantic suggestion only Phase 3 (feature only, value-free inputs) |
+| LLM necessary? | **No** for the core; **useful-optional** in Phase 3 for opaque names/codes where deterministic evidence is weak |
 | Deterministic preferred? | **Yes** — explainable features; LLM/embeddings only add a bounded score component |
-| Tools | DuckDB (value sketches, joins), scikit-learn, RapidFuzz; embeddings service (Phase 3) |
+| Tools | DuckDB (value sketches, joins), pandas; Phase 2 scikit-learn, RapidFuzz; embeddings service (Phase 3) |
 | Failure scenarios | Homonyms (two `date` columns); disjoint value domains; key with different formatting/prefixes; false confidence from identical names |
-| Validation requirements | Evaluation on labelled pairs (Valentine subsets + project bundle) for precision/recall; every candidate has evidence breakdown; accepted mappings recorded as project decisions; human confirmation UI; opaque "scores" never displayed as probabilities |
+| Validation requirements | Phase 1 unit tests on basic matcher name/type/overlap cases; Phase 2 evaluation on labelled pairs (Valentine subsets + project bundle) for precision/recall; every candidate has evidence breakdown; accepted/rejected mappings recorded as relationship decisions; human confirmation UI; opaque "scores" never displayed as probabilities |
 
 ### 3.4 Entity Resolution Agent → **Entity Resolution Service (deterministic/statistical, Phase 2)**
 
@@ -135,11 +135,11 @@ Implementation form: job `build_plan` (deterministic rule engine); `ai/planner.p
 
 | Aspect | Specification |
 |---|---|
-| Responsibility | Independently verify the output version: schema, invariants, acceptance criteria, regression guards, task-level checks; gate exports |
-| Input | Output version, input version, plan acceptance criteria (not the LLM), objective/task definition, rules |
+| Responsibility | Independently verify the candidate output version before activation: schema, invariants, runtime operation-scope/regression guards, per-operation acceptance criteria and task-expectation checks; gate activation and exports. Offline evaluation metrics (false-repair rate, repair precision/recall) are computed separately against corruption manifests/ground truth, not by this runtime engine |
+| Input | Candidate output version, input version, plan acceptance criteria (not the LLM), objective/task expectation, rules |
 | Output | `validation_reports` + `validation_results` rows with pass/warn/fail, blocking flag, observed/expected values |
-| Internal processing | Check registry executed in groups: structural (Pandera), integrity (keys/nulls/row-loss), per-operation postconditions, cross-version regression guards, task aggregates |
-| Algorithms/models | Deterministic checks, DuckDB comparisons, distribution tests (KS), aggregate tolerance checks |
+| Internal processing | Check registry executed in groups: structural (Pandera), integrity (keys/nulls/row-loss/duplicate reintroduction), per-operation postconditions, operation-scope and cross-version regression guards, deterministic task-expectation aggregates |
+| Algorithms/models | Deterministic checks, DuckDB comparisons, distribution tests (KS), aggregate tolerance checks, deterministic task-execution engine comparisons |
 | LLM necessary? | **No.** Optional narration of validation summary in the report (numbers computed, not generated) |
 | Deterministic preferred? | **Mandatory** |
 | Tools | DuckDB, pandas, Pandera, rules store (read-only) |
@@ -212,13 +212,17 @@ Rules of the AI boundary:
 
 ### 5.1 Task catalogue
 
-| Task ID | Purpose | Enabled | Input | Output schema | Validation | Fallback |
-|---|---|---|---|---|---|---|
-| `parse_objective` | Convert objective text into typed Objective (target entities, metrics like net revenue, constraints, requested outputs, date range) | Phase 3 (MVP: optional simple adapter or keyword defaults + user form) | Objective text + dataset schema summary + list of candidate metrics | `Objective` Pydantic model (entities, measures, dimensions, filters, constraints, ambiguities[]) | Schema + entity names must exist in schema or be marked `unmatched`; numeric claims not allowed | Default objective with user-selected options |
-| `suggest_plan` | Propose operations from registry addressing issues | Phase 3 | Context card (see 5.2) | `PlanProposal {items: [RegistryOp], rationale, evidence_refs[]}` | Discriminated union; op type enum; params validated; referenced column/issue/rule IDs exist; max N ops; every item needs ≥1 evidence ref; risk policy re-check | Template recommendations only |
-| `semantic_column_match` | Score/explain ambiguous column pairs | Phase 3 (feature only) | Column name, type, 5–10 redacted sample values per pair | `MatchSuggestion {score, relation, reason}` | Score bounded 0–1; combined with deterministic features; never auto-accepted | Deterministic feature score |
-| `suggest_rules` | Propose candidate value dictionaries/aliases/ranges from column content | Phase 3 (optional, proposals only) | Top-k values + counts, column summary | `RuleProposal[]` referencing existing values | Must cite observed values; user confirms before stored in `rules` | No suggestions |
-| `explain_summary` | Draft readable summary for report | Phase 3 | Pre-computed report JSON (numbers, lists) | Short JSON `{sections: [{title, text}]}` | Numbers in text checked against report JSON (or prompt forbids digits) | Template prose |
+Phase 1 ships **no real LLM provider**: objective capture uses a structured form (measures, dimensions, filters, requested outputs) plus limited predefined natural-language templates parsed deterministically; recommendations are deterministic. The optional LLM layer (Phase 3) has exactly **five bounded tasks across three areas** — objective/plan interpretation, semantic suggestions, and explanation — all receiving only value-free inputs:
+
+| Task ID | Area | Purpose | Enabled | Input | Output schema | Validation | Fallback |
+|---|---|---|---|---|---|---|---|
+| `parse_objective` | Objective interpretation | Convert user-authored objective text into a typed `Objective` (measures, dimensions, filters, requested outputs, constraints, ambiguities[]) | Phase 3 (MVP: structured form + limited predefined templates) | Objective text (user-authored; shown in payload inspector and flagged possible PII) + value-free dataset schema summary + candidate measures/dimensions derivable from schema | `Objective` Pydantic model | Schema; IDs/names must exist in schema or be marked `unmatched`; no invented numeric facts; unsupported/ambiguous requests must be surfaced | Structured form / template parser; unresolved items shown to user |
+| `suggest_plan` | Objective/plan interpretation | Propose operations from registry addressing issues | Phase 3 | Value-free context card (see 5.2) | `PlanProposal {items: [RegistryOp], rationale, evidence_refs[]}` | Discriminated union; op type enum; params validated; referenced column/issue/rule IDs exist; max N ops; every item needs ≥1 evidence ref; risk policy re-check | Template recommendations only |
+| `semantic_column_match` | Semantic suggestions | Explain/score ambiguous column pairs as a bounded feature | Phase 3 (feature only) | Column names, inferred types, format/pattern summaries, value-overlap/containment and other aggregate evidence scores — **no sample values** | `MatchSuggestion {score, relation, reason}` | Score bounded 0–1; combined with deterministic features; never auto-accepted; requires human relationship decision | Basic/Phase 2 deterministic feature score |
+| `suggest_rules` | Semantic suggestions | Propose candidate value dictionaries, category aliases or ranges from value-free summaries | Phase 3 (proposals only) | Column schema/type, format-pattern summaries, distinct/issue counts, existing approved rules — **no raw cell values or value lists from user data** | `RuleProposal[]` referencing value-free evidence (pattern/format summaries, issue/aggregate counts) | Must cite value-free evidence; proposals only; user confirms and supplies/validates actual dictionary entries in the structured rule editor before any rule is stored | No suggestions |
+| `explain_summary` | Explanation | Draft readable summary for report | Phase 3 | Pre-computed report JSON (numbers, lists, value-free summaries) | Short JSON `{sections: [{title, text}]}` | Numbers in text checked against report JSON (or prompt forbids digits) | Template prose |
+
+All five tasks are bounded (schema-constrained, capped plan size, timeouts, budget caps). No task receives raw cell values, sample rows, free-text cell content, or `get_sample_values`. User-authored objective/rule text is the only free-text channel; it appears in the payload inspector and is labelled as possible PII because the user may have typed sensitive information.
 
 ### 5.2 Context card (the only dataset-derived payload an LLM sees)
 
@@ -237,7 +241,7 @@ Rules of the AI boundary:
         {"column_id": "col_...", "name": "date", "inferred_type": "string",
          "semantic_hint": "date_like", "null_rate_bucket": "0-5%",
          "value_patterns": ["dd-mm-yyyy", "yyyy/mm/dd"],
-         "sample_values": ["01-02-2026", "2026/02/03"]}
+         "distinct_count_bucket": "1k-10k"}
       ]
     }
   ],
@@ -253,11 +257,11 @@ Rules of the AI boundary:
     {"rule_id": "rule_...", "name": "Order status values", "type": "value_dictionary", "summary": "categorical: ..."}
   ],
   "allowed_operations": ["standardize_date", "map_category", "normalize_text", "..."],
-  "policy": {"auto_approve_low_risk": false, "max_operations": 25}
+  "policy": {"max_operations": 25, "raw_values_permitted": false}
 }
 ```
 
-Properties: no full tables; sample values **redacted by pattern** (emails, phones, IDs replaced by type placeholders) unless the project explicitly opts in; counts bucketed or exact only if non-sensitive; hard token cap (e.g., 6k tokens) with truncation rules (issues first, then relationships, then columns).
+Properties: **no raw cell values, sample rows or free-text cell content** — the context card contains schema/aliases, inferred types, aggregate statistics, null percentages, parse/format pattern summaries, issue counts, relationship evidence and approved structured rules only. Counts are bucketed or exact aggregates; strings are limited to schema identifiers, pattern summaries and user-authored objective/rule text (flagged possible PII). There is **no opt-in raw-value policy** in the product. Hard token cap (e.g., 6k tokens) with truncation rules (issues first, then relationships, then columns). The allowlist serializer is the only path that builds provider payloads; canary tests assert no cell-value canary can appear.
 
 ### 5.3 Structured outputs and validation pipeline
 
@@ -271,8 +275,7 @@ Properties: no full tables; sample values **redacted by pattern** (emails, phone
 ### 5.4 Tool calling policy
 
 MVP/Phase 3 default is **single-shot structured generation** — the context card contains everything needed. Optional Phase 3 tool loop (max 3 steps) may expose read-only, project-scoped functions only:
-`get_value_counts(column_id, top_k)`, `get_sample_values(column_id, n)`, `get_issue_evidence(issue_id)`, `list_rules(column_id)`.
-There is no write tool, no SQL tool, no filesystem tool and no network tool available to the model. Every tool returns redacted data and logs to `llm_calls`.
+`get_column_profile(column_id)`, `get_value_overlap(relationship_id)`, `get_issue_evidence(issue_id)`, `list_rules(column_id)` — all return only value-free aggregates/evidence (counts, pattern summaries, scores, rule IDs/summaries). There is no `get_sample_values` tool, no SQL tool, no filesystem tool and no network tool available to the model. Every tool returns value-free data and logs to `llm_calls`.
 
 ## 6. LangGraph evaluation
 
@@ -337,14 +340,14 @@ There is no write tool, no SQL tool, no filesystem tool and no network tool avai
 
 | Dimension | Local (Ollama / llama.cpp / Transformers) | Hosted API (OpenAI-compatible etc.) |
 |---|---|---|
-| Privacy | Data never leaves the machine (best for sensitive uploads) | Payload leaves the server; requires consent + redaction + provider data-policy review |
+| Privacy | Data never leaves the machine; still **no raw cell values/sample rows are sent to the model** | Payload leaves the server (value-free context card only); requires explicit project opt-in + provider data-policy review; no raw-value option exists |
 | Quality (structured outputs) | Small models are weaker at strict JSON/schema adherence; improving | Strong structured-output / JSON-schema support |
 | Cost | Hardware/CPU time only | Per-token cost (tracked) |
 | Latency | Depends on hardware (seconds–tens of seconds on CPU) | Network latency, usually faster for big models |
 | Availability | Offline; no API keys | Requires key + internet |
 | Ops | Model download, memory, versioning | API key management, rate limits |
 
-**Policy:** default `LLM_ENABLED=false`. Users opt in per project; local provider preferred for sensitive data; hosted provider requires explicit consent checkbox ("sample values may be sent to <provider>") and redaction always applied. Tests use `MockProvider` only.
+**Policy:** default `LLM_ENABLED=false`; real provider adapters are Phase 3 only (Phase 1 ships `Disabled` and `Mock`). In Phase 3, users opt in per project; **the same value-free context card policy applies to local and hosted providers** — raw cell values, sample rows and free-text cells are never sent to any model. A hosted provider requires an explicit consent checkbox showing that the value-free schema/aggregate context card and user-authored objective/rule text (flagged as possible PII) will be sent to `<provider>`; no raw-value opt-in exists. Tests use `MockProvider` plus payload-canary serialization tests only.
 
 ### 9.2 Where LLMs should and should not be used
 
@@ -371,7 +374,7 @@ There is no write tool, no SQL tool, no filesystem tool and no network tool avai
 | Scenario | LLM calls | Target overhead |
 |---|---|---|
 | MVP (LLM disabled) | 0 | 0 s / ₹0 |
-| Phase 3 with LLM planner enabled (single run, ≤ 10 datasets) | 1 objective parse + 1 plan suggestion (+ ≤ 2 retries) + 1 narrative | ≤ 3 successful calls; context card ≤ 6k tokens; p95 added latency ≤ 20 s |
+| Phase 3 with LLM tasks enabled (single run, ≤ 10 datasets) | up to 1 `parse_objective` + 1 `suggest_plan` + bounded `semantic_column_match`/`suggest_rules` calls as configured + 1 `explain_summary` (+ ≤ 2 repair retries each) | bounded by per-run caps; context card ≤ 6k tokens; p95 added latency measured, not assumed |
 | Phase 3 RAG | + 1 embedding query lookups | Retrieval ≤ 200 ms local |
 | Worst-case cap per run | 6 calls (planning) + 2 (report) | Hard-stopped; deterministic fallback afterwards |
 
@@ -389,4 +392,4 @@ There is no write tool, no SQL tool, no filesystem tool and no network tool avai
 
 ## 12. Decisions originating here
 
-ADR-002 (hybrid deterministic + bounded AI), ADR-003 (no LangGraph in MVP), ADR-008 (no RAG/vector DB in MVP; structured rules first), ADR-009 (MCP Phase 4), ADR-014 (LLM adapter default disabled), ADR-015 (approval policy).
+ADR-002 (hybrid deterministic + bounded AI), ADR-003 (no LangGraph in MVP), ADR-008 (no RAG/vector DB in MVP; structured rules first), ADR-009 (MCP Phase 4), ADR-014 (LLM adapter default disabled), ADR-015 (review-all approval policy; auto-approval reserved Phase 3), ADR-022 (no raw cell values to any LLM; value-free context card and tools).

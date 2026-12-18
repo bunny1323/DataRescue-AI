@@ -14,10 +14,11 @@
 | Originals immutable, everything traceable | **Content-addressed source blobs** + **immutable Parquet dataset versions** + append-only logs |
 | "No arbitrary code execution" safety rule | Closed **operation registry**; plans are typed JSON; orchestrator & validator are deterministic |
 | Human-in-the-loop pauses may last hours/days | **Persisted run state machine** in the database, not in-memory; jobs are DB rows |
-| LLM is optional | **Provider adapter** with a `disabled` mode; deterministic planner works without any LLM |
+| Originals and prior outputs must never be lost on validation failure | Candidate versions are written as `pending_validation`; an independent validation pass atomically activates them (`active`), otherwise `rejected_validation`/`failed`; only `active` versions are exportable |
+| LLM is optional and privacy-preserving | **Provider adapter** with a `disabled` mode; deterministic planner works without any LLM; **no raw cell values or sample rows are sent to any LLM** (external or local) — allowlisted value-free context card only |
 | Long-running work must not block HTTP requests | **Async job model**: API returns `202 Accepted` + job ids; worker process executes |
 | Must be able to grow (Postgres, S3, Redis, RAG, MCP) without rewrite | Infrastructure behind **interfaces** (`BlobStore`, `Queue`, `LLMProvider`, repositories) selected by config |
-| Independent validation | `validation` module depends on data/acceptance criteria only — never on the planner or LLM |
+| Independent validation | `validation` module depends on data/acceptance criteria only — never on the planner or LLM; runtime guards are separate from offline evaluation metrics |
 
 ## 2. System context
 
@@ -31,7 +32,7 @@ flowchart LR
     WORKER["Background Worker"] --> JOBS
     WORKER --> DB
     WORKER --> BLOB
-    API -.->|"optional, opt-in, redacted"| LLM["LLM Provider (disabled by default)"]
+    API -.->|"Phase 3 optional; value-free context card only"| LLM["LLM Provider (disabled by default)"]
     WORKER -.->|"optional"| LLM
     API -.->|"Phase 4 only"| MCP["MCP Connectors (external sources)"]
 ```
@@ -44,7 +45,7 @@ flowchart LR
 
 | Container | Responsibility | Process / tech |
 |---|---|---|
-| **Frontend** | All 15 product screens; upload, dashboards, approval centre, diff/validation/report views | Next.js (App Router), React, TypeScript, Tailwind |
+| **Frontend** | Phase 1 MVP builds ~8 route groups (detail in [08](./08_Frontend_Product_Design.md)): auth; dashboard/projects; project workspace + upload; dataset overview/profile; run workspace tabs (issues/recommendations/plan approvals/results-validation/history-reports); settings/rules. The full 15-page design remains the product design reference; deferred screens are not built in Phase 1 | Next.js (App Router), React, TypeScript, Tailwind |
 | **API** | Auth, authorization, project/dataset/run CRUD, upload streaming, job enqueueing, read APIs, downloads, SSE progress | FastAPI + Uvicorn, Pydantic v2 |
 | **Worker** | Executes queued jobs: profile, detect, match, build plan, execute plan, validate, report | Python process (`python -m app.worker`), same codebase |
 | **Database** | Metadata, state, issues, plans, approvals, logs | SQLite (WAL) in MVP → PostgreSQL |
@@ -167,17 +168,19 @@ backend/
 ```text
 DATA_DIR/
   projects/{project_id}/
-    sources/{file_id}/original.{csv|xlsx}        # immutable uploaded bytes (write-once)
-    datasets/{dataset_id}/versions/{version_id}.parquet   # immutable version snapshots
-    artifacts/{artifact_id}/{filename}            # reports, exports, change sets, logs
-  tmp/{job_id}/                                   # per-job scratch; deleted on completion/expiry
-  staging/{execution_id}/                         # working copies; atomically moved on publish
+    sources/{file_id}/original.{csv|tsv|xlsx}            # immutable uploaded bytes (write-once)
+    datasets/{dataset_id}/versions/{version_id}.parquet  # immutable version snapshots
+    artifacts/{artifact_id}/{filename}                   # reports, exports, change sets, logs
+  tmp/{job_id}/                                          # per-job scratch; deleted on completion/expiry
+  staging/{execution_id}/                                # working copies; candidate written before DB row, then removed after activation/rejection
+  quarantine/                                            # optional rejected uploads (if retained) until TTL cleanup
 ```
 
 - **Blob keys are server-generated** (`projects/{uuid}/...`), never derived from user filenames.
-- Every blob is referenced by `sha256` recorded in DB. Writes go to `*.tmp` then `os.replace` (atomic on the same volume).
-- A startup/TTL sweeper deletes stale `tmp/` and orphan `staging/` directories older than N hours.
+- Every blob is referenced by `sha256` recorded in DB. Writes go to `*.tmp` in the **same directory/volume**, `flush` + `fsync`, close all handles, then `os.replace` (atomic on the same volume). Never use cross-volume rename; never replace while a reader handle is open on Windows.
+- A startup/TTL sweeper deletes stale `tmp/` and orphan `staging/` directories older than N hours. Orphan candidate blobs with no matching `dataset_versions` row are swept only after a grace period (default 24 h) so a crash between blob write and DB transaction cannot delete a live candidate before recovery; a stale `pending_validation` row with no queued/running validation job is re-enqueued, never assumed valid.
 - `BlobStore` interface: `put(key, stream) -> {key, sha256, size}`, `get_path(key)`, `open(key)`, `delete(key)`, `exists(key)`.
+- **Windows handling (tested in Windows CI):** all paths built with `pathlib` and project-scoped containment checks; the 260-character path limit / long-path configuration is documented; reserved device names (`CON`, `NUL`, `AUX`, etc.) avoided in generated names; `os.replace` used only after handles are closed; SQLite WAL requires same-directory temp files and clean connection close; backups use the `sqlite3` backup API (not raw copy of a live WAL DB) and include a blob-store snapshot.
 
 ## 5. Data flow (primary path)
 
@@ -199,23 +202,24 @@ flowchart LR
     RULES["rules (data dictionary, business rules)"] --> PLAN
     PLAN --> REVIEW["User review: approve / edit / reject / defer"]
     REVIEW --> EXEC["Execute job (approved ops only)"]
-    EXEC --> V2["dataset_versions v2 (Parquet) + change sets + transformation_logs"]
-    V2 --> VCHECK["Validation job (independent checks)"]
-    VCHECK --> VREP["validation_reports + results"]
-    VREP --> REPORT["Report/artifacts job"]
+    EXEC --> CAND["dataset_versions candidate (pending_validation) + change sets + transformation_logs"]
+    CAND --> VCHECK["Validation job (independent runtime checks)"]
+    VCHECK -->|"pass: atomic DB switch"| ACTIVE["Candidate active; previous active superseded; dataset.current_version_id updated"]
+    VCHECK -->|"fail: rejected_validation (or failed on infra error)"| REJ["Prior current unchanged; run needs_attention; exports locked"]
+    ACTIVE --> REPORT["Report/artifacts job from active version"]
     REPORT --> EXP["HTML/JSON report, cleaned CSV/XLSX, recipe, log"]
 ```
 
 **Narrative:**
-1. Upload bytes are streamed to a size-capped temp file, checked (extension + magic bytes + limit probe), hashed, and stored as an immutable original. A `source_files` row records metadata and validation results.
-2. The user selects sheets/header options. Ingestion parses the sheet **as raw text first** (no silent type coercion), assigns stable row ids (`__row_id`) and writes an immutable **v1 Parquet snapshot**. The original file remains the source of truth; the snapshot is the analysis substrate.
+1. Upload bytes are streamed to a size-capped temp file, checked (extension + magic bytes + limit probe; CSV BOM/UTF-16LE/BE/UTF-8-sig/CP1252 detection before binary/NUL rejection), hashed, and stored as an immutable original. PDF/zip/office binaries mislabelled as CSV/TSV are rejected; UTF-16 with NUL bytes is decoded as text, not rejected. A `source_files` row records metadata and validation results.
+2. The user selects sheets/header options. Ingestion parses the sheet **as raw text first** (no silent type coercion; deterministic Excel value conversion + observed number-format metadata), assigns stable row ids (`__row_id`) and writes an immutable **v1 Parquet snapshot** directly `active`. The original file remains the source of truth; the snapshot is the analysis substrate. Parse/probe runs in an isolated child process with a parent-enforced 120 s timeout.
 3. A profile job computes the profile JSON for that version.
-4. Creating a run stores the objective and input version ids and enqueues detection + matching jobs. Detectors emit issue rows with evidence and affected-row samples. Matching emits candidate relationships.
-5. The planning job (deterministic recommendation engine, optionally assisted by the LLM planner) converts issues + relationships + rules into `recommendations` and a draft `plan` with ordered `plan_operations`.
-6. The user reviews. All edits and decisions are stored; the backend enforces that only approved operations execute.
-7. Execution loads input versions into a staging working copy, applies approved operations in order via the registry, captures change sets, writes a new Parquet version to a temp key, and **atomically publishes** it only if every executed operation succeeded.
-8. Validation runs independently on the output version(s) against schema, invariants, per-operation acceptance criteria, regression guards and task-level checks. Blocking failures prevent export.
-9. Reporting renders the HTML/JSON report and exports. Every artifact is recorded with checksum.
+4. Creating a run stores the structured objective (form + limited predefined text templates) and input version ids and enqueues detection + matching jobs. Phase 1 detectors emit issues for the 8 core types; matching emits basic candidate relationships (Phase 2 adds the full scorer and remaining detectors).
+5. The planning job (deterministic recommendation engine; optional LLM planner only Phase 3) converts issues + relationships + rules into `recommendations` and a draft `plan` with ordered `plan_operations` (Phase 1: single-dataset operations only). All operations start `pending`; no auto-approval exists in Phase 1.
+6. The user reviews (review-all). Edits reset that operation to `pending`; reject/defer decisions are recorded. The backend enforces that only explicitly selected, approved operations execute.
+7. Execution loads input versions into a staging working copy, applies approved operations in order via the registry, captures change sets, writes candidate Parquet version(s) to staging, and in one DB transaction inserts `dataset_versions` with status `pending_validation`, execution/change-set/log rows, and a `validate_version` job. Candidate write order is: staged blob → DB row+validation job (same transaction) → validation job. Execution failures before that transaction create no version and are never auto-retried (`execute_plan` `max_attempts=1`); the staging sweeper removes remnants.
+8. Validation runs independently on the **candidate** version(s) against schema, integrity, per-operation acceptance criteria, runtime regression guards and deterministic task-expectation checks (offline FRR/repair metrics are not computed here). On pass, one atomic DB transaction sets candidate→`active`, previous active→`superseded`, updates `datasets.current_version_id`; on fail, candidate→`rejected_validation` (infrastructure error→`failed`), the previous current version stays unchanged, and the run becomes `needs_attention`.
+9. Reporting renders the HTML/JSON report and exports **only from `active` versions**. Every artifact is recorded with checksum. If crash occurs before candidate activation, startup reconciliation re-enqueues a missing validation job for live `pending_validation` rows; orphan blobs are swept after a grace period; exports remain impossible.
 
 ## 6. Request flow
 
@@ -242,7 +246,7 @@ sequenceDiagram
     W-->>UI: SSE event via GET /api/v1/runs/{run_id}/stream
 ```
 
-Rules: handlers are **idempotent** (guarded by job id + state transition check); a job that crashes is reclaimed after lease expiry and retried up to `max_attempts`; failed jobs record an error object and put the run in `needs_attention` or `failed`.
+Rules: handlers are **idempotent** (guarded by job id + state transition check); a job that crashes is reclaimed after lease expiry and retried only if `attempt < max_attempts`. Defaults: `execute_plan` has `max_attempts=1` (never auto-retried; crash → failed job/staging cleanup, no version), while parse/profiling/analysis/validation/report jobs use bounded retries (default `max_attempts=2`). Exhausted retryable jobs become `dead`; failed jobs record an error object and put the run in `needs_attention` or `failed`. `timeout_seconds` defaults to 300 s per job.
 
 ### 6.2 Approval and execution flow
 
@@ -257,21 +261,23 @@ sequenceDiagram
     UI->>API: POST /api/v1/plan-operations/{op_id}/preview
     API->>API: Validate params against registry (no writes)
     API-->>UI: preview counts, samples, warnings
-    U->>UI: Approve / reject / defer / edit
-    UI->>API: POST /api/v1/plan-operations/{op_id}/decision
-    API->>DB: Append approvals row, update op state
-    U->>UI: Click "Execute approved operations"
-    UI->>API: POST /api/v1/runs/{run_id}/execute
-    API->>DB: Verify every selected op is approved; create execution + job
+    U->>UI: Approve / reject / defer / edit (review-all; no auto-approval)
+    UI->>API: POST /api/v1/plan-operations/{op_id}/decision (or bulk decisions)
+    API->>DB: Append approvals row, update op state, recalc plan status
+    U->>UI: Click "Execute selected approved operations"
+    UI->>API: POST /api/v1/runs/{run_id}/execute {plan_id, operation_ids:[...]}
+    API->>DB: Verify all selected ops approved, no pending in plan, plan hash; create execution + job
     API-->>UI: 202 Accepted {execution_id, job_id}
-    W->>DB: Claim execute_plan
+    W->>DB: Claim execute_plan (max_attempts=1)
     W->>W: Snapshot working copy in staging
-    W->>W: Apply approved operations in sequence; capture change sets
-    W->>DB: Create dataset_version, transformation_logs, execution
-    W->>W: Publish version atomically
-    W->>DB: Enqueue validate_version
-    W->>DB: Validate: pass/warn/fail checks; validation_report
-    W->>DB: If no blocking failure: enqueue generate_report; run=completed
+    W->>W: Apply selected approved operations in sequence; capture change sets
+    W->>DB: Insert candidate dataset_version(s) (pending_validation) + logs + validate_version job (one tx)
+    alt Validation passed
+        W->>DB: Atomic switch candidate→active; previous→superseded; update current_version_id
+        W->>DB: Enqueue generate_report; run=completed
+    else Blocking validation failure
+        W->>DB: Candidate→rejected_validation; prior current unchanged; run=needs_attention; exports locked
+    end
 ```
 
 ## 7. Workflow state machine and jobs
@@ -284,13 +290,13 @@ stateDiagram-v2
     created --> running: jobs enqueued
     running --> awaiting_review: detection + matching + planning complete
     running --> failed: blocking job failure
-    awaiting_review --> approved_for_execution: at least one op approved
+    awaiting_review --> approved_for_execution: ≥1 op approved and no pending ops
     awaiting_review --> cancelled: user cancels
-    approved_for_execution --> executing: execute requested
-    executing --> failed: execution error (no version published)
-    executing --> validating: new version published
-    validating --> completed: no blocking failures
-    validating --> needs_attention: blocking failure
+    approved_for_execution --> executing: execute requested with plan_id + operation_ids
+    executing --> failed: execution error/crash (no candidate activated)
+    executing --> validating: candidate version pending_validation + validate_version job
+    validating --> completed: validation passed; candidate atomically activated
+    validating --> needs_attention: candidate rejected_validation/failed; prior current unchanged
     needs_attention --> awaiting_review: user revises plan
     needs_attention --> cancelled: user abandons
     completed --> [*]
@@ -300,13 +306,15 @@ stateDiagram-v2
 
 A run has a `stage` field for UI granularity: `profiling`, `detecting`, `matching`, `planning`, `review`, `execution`, `validation`, `reporting`, `done`.
 
+**Schema-matching scope in Phase 1:** the pipeline profiles and detects per dataset and produces only *basic* candidate relationships; cross-file ops are not in the plan validator in Phase 1. Plan/operation statuses are detailed in §6 and [06](./06_Database_Design.md) §4.5.
+
 ### 7.2 Job queue (MVP)
 
-- Table `jobs` acts as the queue. Column `status ∈ {queued, running, succeeded, failed, cancelled, timed_out}`.
-- Worker claims with a single transaction: `UPDATE jobs SET status='running', worker_id=?, lease_expires_at=now+lease, attempt=attempt+1 WHERE id = (SELECT id FROM jobs WHERE status='queued' AND (run_at IS NULL OR run_at <= now) ORDER BY priority, queued_at LIMIT 1) RETURNING *` (SQLite: `BEGIN IMMEDIATE`; PostgreSQL: `FOR UPDATE SKIP LOCKED`).
-- Heartbeat updates `lease_expires_at`; a sweeper requeues expired `running` jobs (attempt < max).
-- Job kinds: `profile_dataset`, `detect_issues`, `match_schemas`, `build_plan`, `execute_plan`, `validate_version`, `generate_report`, `export_bundle`.
-- Progress: handler writes `progress_pct` + `run_events` rows (throttled).
+- Table `jobs` acts as the queue. Canonical fields (consistent across docs 06/07/12/14): `id`, `run_id`, `kind`, `status ∈ {queued, running, succeeded, failed, cancelled, dead}`, `priority`, `available_at` (earliest claim time; not `run_at`), `locked_by` (worker id holding the lease), `lease_expires_at`, `heartbeat_at`, `timeout_seconds` (default 300), `attempt`, `max_attempts`, `payload_json`, `result_json`, `error_json`, `created_at`, `started_at`, `finished_at`, `updated_at`. There is no `timed_out` status; timeouts are failures recorded via `error_json` and sweeper policy.
+- Worker claims with a single transaction: `UPDATE jobs SET status='running', locked_by=:worker_id, lease_expires_at=now+lease, heartbeat_at=now, attempt=attempt+1, started_at=COALESCE(started_at, now) WHERE id = (SELECT id FROM jobs WHERE status='queued' AND available_at <= now ORDER BY priority DESC, available_at, id LIMIT 1) RETURNING *` (SQLite: `BEGIN IMMEDIATE`; PostgreSQL: `FOR UPDATE SKIP LOCKED`).
+- Heartbeat updates `heartbeat_at` and `lease_expires_at`; a sweeper requeues expired `running` jobs when `attempt < max_attempts` (setting backoff `available_at`), otherwise marks them `dead`/`failed`. `execute_plan` is created with `max_attempts=1`: lease expiry or worker crash **never auto-retries execution**; staging is swept and the run becomes `failed`/`needs_attention` with no candidate activated.
+- Job kinds: `upload_probe`, `import_file`, `profile_dataset`, `detect_issues`, `match_schemas`, `build_plan`, `execute_plan`, `validate_version`, `generate_report`, `export_bundle`. Default retries: `max_attempts=2` for idempotent probe/import/profiling/analysis/validation/report jobs, `max_attempts=1` for `execute_plan` (bounded, no auto-retry).
+- Progress: handler writes `progress_pct` + `run_events` rows (throttled). Delivery is at-least-once with idempotent handlers; lease expiration cannot double-execute an operation because execution writes results conditional on holding the lease and checks idempotency keys/run state.
 
 ## 8. Agent interaction flow (high level)
 
@@ -331,13 +339,17 @@ flowchart LR
 |---|---|---|---|
 | Unsupported/corrupt upload | Magic bytes, parser exception | Reject file with reason; no DB dataset created | Nothing stored except rejected `source_files` row + quarantined blob (or deleted) |
 | Zip bomb / oversize | Pre-parse size, ratio, sheet/row/col limits | Reject with 413/422 | Hard limits before parsing |
-| Worker crash / OOM | Lease expiry, exit code | Job retried up to N; execution temp discarded | Staging dir removed; no version published |
-| Operation precondition fails mid-plan | Executor raises typed error | Execution marked failed, staging deleted, no publish; log records last op | Input version untouched |
-| Validation blocking failure | Validation engine | Run → `needs_attention`; cleaned-data exports locked | Output version exists but is quarantined (`status='failed_validation'`) |
-| LLM timeout / invalid JSON / hallucinated op | Schema validation, enum & ID checks, timeout, budget | Deterministic fallback: template planner plan; run continues | LLM output never executed directly |
-| Queue stall | Heartbeat/metrics | Stale lease sweeper requeues | Idempotent handlers |
-| DB write conflict (SQLite) | IntegrityError / locked | Short retry with backoff; single-writer pattern in worker | Transactions wrap state transitions |
-| Disk full | OS error | Job fails cleanly; temp cleanup | Originals and committed versions untouched |
+| Worker crash / OOM during analysis | Lease expiry, exit code | Retryable job retried up to `max_attempts` (default 2) after backoff | Idempotent handler; no version published |
+| Worker crash / OOM during `execute_plan` | Lease expiry, exit code, `max_attempts=1` | **Never auto-retried**; job ends failed/dead; staging swept; run failed/needs_attention with no candidate version activated | Input and prior active versions untouched |
+| Operation precondition fails mid-plan | Executor raises typed error | Execution marked failed, staging deleted, no candidate row/version; log records last op | Input version untouched |
+| Validation blocking failure | Independent validation engine on `pending_validation` candidate | Candidate → `rejected_validation`; run → `needs_attention`; cleaned-data/recipe/audit exports locked | Prior current version unchanged; rejected candidate inspectable but not exportable |
+| Validation infrastructure error | Validator exception/timeout after bounded retry | Candidate → `failed`; run → `needs_attention`; prior current unchanged | No export; reconciliation records failure |
+| Crash after candidate blob before DB tx | Startup/TTL orphan sweep | Blob unreferenced; swept only after grace period (default 24 h) | No orphan is treated as a dataset version |
+| Crash leaving stale `pending_validation` row | Reconciler finds no queued/running validation job (or expired job) | Re-enqueue `validate_version` for the same candidate; never auto-activate | Candidate remains non-exportable until validation passes |
+| LLM timeout / invalid JSON / hallucinated op | Schema validation, enum & ID checks, timeout, budget | Deterministic fallback: template planner plan; run continues; no raw cells were sent | LLM output never executed directly |
+| Queue stall | Heartbeat/metrics | Stale lease sweeper requeues bounded jobs; execution stays dead | Idempotent handlers |
+| DB write conflict (SQLite) | IntegrityError / locked | Short retry with backoff; single-writer pattern in worker; Windows WAL/busy-timeout tests | Transactions wrap state transitions |
+| Disk full | OS error | Job fails cleanly; temp cleanup; fsync errors propagated | Originals and committed active versions untouched; no partial candidate activation |
 
 ## 10. Security boundaries
 
@@ -357,14 +369,14 @@ flowchart TB
         end
     end
     USER2["User browser (untrusted network)"] -->|"HTTPS"| API2
-    API2 -.->|"opt-in redacted payload"| EXT["External LLM API"]
+    API2 -.->|"Phase 3 optional: value-free context card only (no raw cells)"| EXT["External or local LLM API"]
     API2 --> F1
     LLM2["LLM response"] --> F3
     F3 -->|"schema + ID validation only"| API2
 ```
 
 - Every API request is authenticated and **every query is scoped by project membership** (object-level authorization).
-- Uploaded files, cell values and LLM responses are untrusted input. Parsers are sandboxed by limits; LLM output is validated as data and never interpreted as code. Details and threat model: [10_Security_and_Reliability.md](./10_Security_and_Reliability.md).
+- Uploaded files and cell values are untrusted input. Ingest/parse/probe runs in an isolated child process with a parent-enforced timeout (120 s) that is killed on expiry; parsers are bounded by zip/archive/size/row/column limits. Fixed reviewed regex patterns are used in Phase 1 (no arbitrary user-supplied regex). LLM responses (Phase 3) are untrusted data validated against schema/enums/IDs and never interpreted as code. **Privacy invariant:** context cards and tool outputs never contain raw cell values, sample rows or free-text cell content; the serializer is allowlist-based and all provider modes (external and local) obey the same rule. Details and threat model: [10_Security_and_Reliability.md](./10_Security_and_Reliability.md).
 
 ## 11. Deployment views
 
@@ -406,17 +418,19 @@ Upgrade path is configuration + adapter swap: `BlobStore → S3BlobStore`, `JobQ
 | Concern | MVP approach | When to change |
 |---|---|---|
 | Profiling large tables | DuckDB columnar scans on Parquet; sampling for correlations; exact distinct up to a threshold then approximate | Polars / chunking if limits raised |
-| Execution memory | pandas working copy of a single dataset; operations per dataset; plan limits (e.g., ≤ 250k rows) | DuckDB SQL executor for set ops in Phase 2 |
+| Execution memory | pandas working copy of a single dataset; operations per dataset; default limits ≤ 250k rows × 50 cols; **supported-performance claims require benchmark results including worst-case memory** | DuckDB SQL executor for set ops in Phase 2 |
 | Diff computation | DuckDB join of two Parquet versions on `__row_id` (on demand, not persisted fully) | Persist diff summaries |
-| Concurrent jobs | Single worker process, sequential claim | Multiple workers + Redis when multi-user |
-| API latency | All heavy work async; list endpoints indexed | Add caching (ETags) if needed |
+| Concurrent jobs | Single worker process, sequential claim; SQLite WAL + one writer process; execution `max_attempts=1` | Multiple workers + Redis when multi-user |
+| API latency | All heavy work async; list endpoints indexed; parsing isolated in subprocess | Add caching (ETags) if needed |
+| Windows file operations | Same-volume temp + `os.replace`, closed handles before rename/delete, fsync before replace, reserved-name/long-path awareness, SQLite backup API for WAL snapshots | Benchmark and test on Windows CI before relying on limits/performance |
 
 ## 13. Configuration and observability
 
-- **Config (env + `.env` in dev):** `DATABASE_URL`, `DATA_DIR`, `MAX_UPLOAD_MB`, `MAX_ROWS_PER_SHEET`, `MAX_COLUMNS`, `MAX_SHEETS`, `JOB_LEASE_SECONDS`, `LLM_ENABLED`, `LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY`, `LLM_MAX_CALLS_PER_RUN`, `LLM_MAX_TOKENS_PER_RUN`, `ACCESS_TOKEN_TTL_MIN`, `CORS_ORIGINS`, `LOG_LEVEL`.
-- **Structured logs:** JSON lines with `request_id`, `run_id`, `job_id`, `project_id`, durations. Never log cell values or secrets.
+- **Config (env + `.env` in dev):** `DATABASE_URL`, `DATA_DIR`, `MAX_UPLOAD_MB`, `MAX_ROWS_PER_SHEET`, `MAX_COLUMNS`, `MAX_SHEETS`, `PARSE_TIMEOUT_SECONDS` (default 120), `JOB_TIMEOUT_SECONDS` (default 300), `JOB_LEASE_SECONDS`, `JOB_MAX_ATTEMPTS_DEFAULT` (2; `execute_plan` forced 1), `LLM_ENABLED`, `LLM_PROVIDER`, `LLM_MODEL`, `LLM_API_KEY`, `LLM_MAX_CALLS_PER_RUN`, `LLM_MAX_TOKENS_PER_RUN`, `ACCESS_TOKEN_TTL_MIN`, `CORS_ORIGINS`, `LOG_LEVEL`. `auto_approve_low_risk` is not read/honored in Phase 1 and is not exposed in settings/API/UI.
+- **Structured logs:** JSON lines with `request_id`, `run_id`, `job_id`, `project_id`, durations. Never log cell values, raw prompts, tokens or secrets. Logs may include aggregate counts/values-free ids.
 - **Metrics (lightweight):** job counts/duration/failures, rows processed, run stage timings, `llm_calls` table rows (provider, model, tokens, latency, status, estimated cost). No external APM in MVP.
 - **Health:** `GET /api/v1/health` checks DB, blob dir writable, worker heartbeat freshness.
+- **Benchmarks before claims:** profile preview/runtime/memory defaults are targets until measured at limit-sized files, including worst-case memory; Windows CI must cover same-volume `os.replace`, fsync, closed handles, SQLite WAL/backup, path limits.
 
 ## 14. Architecture decisions originating here
 
